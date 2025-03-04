@@ -1,0 +1,180 @@
+import time
+import pytest
+from swope.tcs.swope_tcs import SwopeTCS, SwopeDomeShutter, SwopeScreenPos, SwopeFocuser
+
+@pytest.fixture
+def swope_tcs():
+    return SwopeTCS()
+
+def test_get_status(swope_tcs):
+    status = swope_tcs.get_status()
+    assert "Airmass" in status
+    assert "Azi" in status
+    assert "Alt" in status
+    assert "Dec" in status
+    # todo: add more checks
+
+def test_set_nextobj(swope_tcs):
+    assert swope_tcs.set_nextobj(1.023, -29.087, 2000, "Orion", 180) is True
+
+def test_set_slew_stop(swope_tcs):
+    assert swope_tcs.set_slew_stop() is True
+
+def test_set_track_true(swope_tcs):
+    assert swope_tcs.set_track(True) is True
+
+def test_set_track_false(swope_tcs):
+    assert swope_tcs.set_track(False) is True
+
+def test_set_trackrate(swope_tcs):
+    assert swope_tcs.set_trackrate(1.5, -2, 225450) is True
+
+def test_set_resetcset(swope_tcs):
+    assert swope_tcs.set_resetcset() is True
+
+def test_set_zeropoint(swope_tcs):
+    assert swope_tcs.set_zeropoint(200.456, -100.879) is True
+
+def test_set_tpoint_true(swope_tcs):
+    assert swope_tcs.set_tpoint(True) is True
+
+def test_set_tpoint_false(swope_tcs):
+    assert swope_tcs.set_tpoint(False) is True
+
+def test_set_keypad_true(swope_tcs):
+    assert swope_tcs.set_keypad(True) is True
+
+def test_set_keypad_false(swope_tcs):
+    assert swope_tcs.set_keypad(False) is True
+
+def test_ping(swope_tcs):
+    assert swope_tcs.ping() is True
+
+def test_set_domelight_true(swope_tcs):
+    assert swope_tcs.set_domelight(True) is True
+
+def test_set_domelight_false(swope_tcs):
+    assert swope_tcs.set_domelight(False) is True
+
+def test_set_dome_auto_true(swope_tcs):
+    assert swope_tcs.set_dome_auto(True) is True
+
+def test_set_dome_auto_false(swope_tcs):
+    assert swope_tcs.set_dome_auto(False) is True
+
+def test_set_dome_shutter_open(swope_tcs):
+    assert swope_tcs.set_dome_shutter(SwopeDomeShutter.OPEN) is True
+
+def test_set_dome_shutter_close(swope_tcs):
+    assert swope_tcs.set_dome_shutter(SwopeDomeShutter.CLOSE) is True
+
+def test_set_dome_shutter_stop(swope_tcs):
+    assert swope_tcs.set_dome_shutter(SwopeDomeShutter.STOP) is True
+
+def test_set_screenpos_up(swope_tcs):
+    assert swope_tcs.set_screenpos(SwopeScreenPos.UP) is True
+
+def test_set_screenpos_down(swope_tcs):
+    assert swope_tcs.set_screenpos(SwopeScreenPos.DOWN) is True
+
+def test_set_screenpos_stop(swope_tcs):
+    assert swope_tcs.set_screenpos(SwopeScreenPos.STOP) is True
+
+def test_set_poweron_true(swope_tcs):
+    assert swope_tcs.set_poweron(True) is True
+
+def test_set_poweron_false(swope_tcs):
+    assert swope_tcs.set_poweron(False) is True
+
+def test_set_guide_false(swope_tcs):
+    assert swope_tcs.set_guide(False) is True
+
+def test_set_focus(swope_tcs):
+    assert swope_tcs.set_focus(0.5) is True
+
+def test_get_focus(swope_tcs):
+    assert swope_tcs.get_focus() == 0
+
+def test_set_focus_auto(swope_tcs):
+    assert swope_tcs.set_focus(SwopeFocuser.AUTO) is True
+
+def test_set_focus_manual(swope_tcs):
+    assert swope_tcs.set_focus(SwopeFocuser.MANUAL) is True
+
+def test_set_focus_stop(swope_tcs):
+    assert swope_tcs.set_focus(SwopeFocuser.STOP) is True
+
+def test_get_version(swope_tcs):
+    version = swope_tcs.get_version()
+    assert version == "Swope-TCS version 1.1.8 Simulator"
+
+def test_set_clutch1_true(swope_tcs):
+    assert swope_tcs.set_clutch1(True) is True
+
+def test_set_clutch1_false(swope_tcs):
+    assert swope_tcs.set_clutch1(False) is True
+
+def test_set_clutch2_true(swope_tcs):
+    assert swope_tcs.set_clutch2(True) is True
+
+def test_set_clutch2_false(swope_tcs):
+    assert swope_tcs.set_clutch2(False) is True
+
+def test_get_clutchstatus(swope_tcs):
+    assert swope_tcs.get_clutchstatus() is True
+
+def test_get_localcontrol(swope_tcs):
+    assert swope_tcs.get_localcontrol() is False # should start with no local control
+
+def test_get_platfromdown(swope_tcs):
+    assert swope_tcs.get_platfromdown() is False # should start with platform up
+
+def test_get_limits(swope_tcs):
+    limits = swope_tcs.get_limits()
+    assert "HardLimits" in limits
+
+def test_read_24v(swope_tcs):
+    volts = swope_tcs.read_24v()
+    assert "SysADC" in volts
+    assert "SysVolt" in volts
+
+def test_read_pressure(swope_tcs):
+    pressure = swope_tcs.read_pressure()
+    assert "mBar" in pressure
+
+@pytest.mark.parametrize("channel", [0, 1, 2, 3])
+def test_read_analog(swope_tcs, channel):
+    analog = swope_tcs.read_analog(channel)
+    assert "Volt" in analog
+
+@pytest.mark.parametrize("channel", [0, 1, 2, 3])
+def test_read_analog4_20(swope_tcs, channel):
+    assert "mA" in swope_tcs.read_analog4_20(channel)
+
+def test_set_focuser_ramp(swope_tcs):
+    assert swope_tcs.set_focuser_ramp(50) is True
+
+def test_set_focuser_delay(swope_tcs):
+    assert swope_tcs.set_focuser_delay(28) is True
+
+def test_get_focuser_status(swope_tcs):
+    status = swope_tcs.get_focuser_status()
+    assert isinstance(status, dict)
+
+@pytest.mark.parametrize("motor_num", [2, 3, 4, 5])
+def test_set_accel(swope_tcs, motor_num):
+    assert swope_tcs.set_accel(motor_num, 500) is True
+
+@pytest.mark.parametrize("motor_num", [2, 3, 4, 5])
+def test_set_decel(swope_tcs, motor_num):
+    assert swope_tcs.set_decel(motor_num, 600) is True
+
+def test_get_encstat(swope_tcs):
+    encstat = swope_tcs.get_encstat()
+    assert isinstance(encstat, dict)
+
+# def test_set_exit(swope_tcs):
+#     assert swope_tcs.set_exit() is True
+#     time.sleep(1)
+#     with pytest.raises(ConnectionRefusedError):
+#         SwopeTCS()
