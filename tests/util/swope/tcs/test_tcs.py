@@ -2,9 +2,9 @@ import time
 import pytest
 from swope.tcs.swope_tcs import SwopeTCS, SwopeDomeShutter, SwopeScreenPos, SwopeFocuser
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def swope_tcs():
-    return SwopeTCS()
+    yield SwopeTCS()
 
 def test_get_status(swope_tcs):
     status = swope_tcs.get_status()
@@ -126,8 +126,8 @@ def test_get_clutchstatus(swope_tcs):
 def test_get_localcontrol(swope_tcs):
     assert swope_tcs.get_localcontrol() is False # should start with no local control
 
-def test_get_platfromdown(swope_tcs):
-    assert swope_tcs.get_platfromdown() is False # should start with platform up
+def test_get_platformdown(swope_tcs):
+    assert swope_tcs.get_platformdown() is False # should start with platform up
 
 def test_get_limits(swope_tcs):
     limits = swope_tcs.get_limits()
@@ -172,6 +172,19 @@ def test_set_decel(swope_tcs, motor_num):
 def test_get_encstat(swope_tcs):
     encstat = swope_tcs.get_encstat()
     assert isinstance(encstat, dict)
+
+def test_tubefans(swope_tcs):
+    assert swope_tcs.set_tubefans(True) is True
+    assert swope_tcs.set_tubefans(False) is True
+
+def test_set_focus_tempcoef(swope_tcs):
+    assert swope_tcs.set_focus_tempcoef(0.5, 0.3, 0.2, 0.1) is True
+
+def test_set_cset(swope_tcs):
+    assert swope_tcs.set_cset() is True
+
+def test_wave(swope_tcs):
+    assert swope_tcs.set_wave(500) is True
 
 # def test_set_exit(swope_tcs):
 #     assert swope_tcs.set_exit() is True
