@@ -209,7 +209,7 @@ class SwopeTCS:
         cmd = {"Command": "LOCALCONTROL"}
         return self.send_command(cmd)["LocalControl"]
 
-    def get_platfromdown(self) -> bool:
+    def get_platformdown(self) -> bool:
         """Reports if the platform is completely down."""
         cmd = {"Command": "PLATFORMDOWN"}
         return self.send_command(cmd)["Platform_is_down"]
@@ -308,7 +308,7 @@ if __name__ == "__main__":
     print("set_domelight True", s.set_domelight(True))
     print("set_domelight False", s.set_domelight(False))
     print("set_dome_auto True/AUTO", s.set_dome_auto(True))
-    print("set_dome_auto Flase/Manual", s.set_dome_auto(False))
+    print("set_dome_auto False/Manual", s.set_dome_auto(False))
     print("set_dome_shutter OPEN", s.set_dome_shutter(SwopeDomeShutter.OPEN))
     print("set_dome_shutter CLOSE", s.set_dome_shutter(SwopeDomeShutter.CLOSE))
     print("set_dome_shutter STOP", s.set_dome_shutter(SwopeDomeShutter.STOP))
@@ -319,12 +319,12 @@ if __name__ == "__main__":
     print("set_poweron False", s.set_poweron(False))
     # print("set_guide True", s.set_guide(True))
     print("set_guide False", s.set_guide(False))
-    # print("set_focus_tempcoef", s.set_focus_tempcoef(0.5, 0.3, 0.2, 0.1))
+    print("set_focus_tempcoef", s.set_focus_tempcoef(0.5, 0.3, 0.2, 0.1))
     print("set_focus 0.5", s.set_focus(0.5))
     print("get_focus", s.get_focus())
     print("set_focus SwopeFocuser.AUTO", s.set_focus(SwopeFocuser.AUTO))
     print("set_focus SwopeFocuser.MANUAL", s.set_focus(SwopeFocuser.MANUAL))
-    print("set_focus SwopeFocuser.MANUAL", s.set_focus(SwopeFocuser.STOP))
+    print("set_focus SwopeFocuser.STOP", s.set_focus(SwopeFocuser.STOP))
     print("get_version", version := s.get_version())
     assert version == "Swope-TCS version 1.1.8 Simulator"
     print("set_clutch1 True", s.set_clutch1(True))
@@ -333,7 +333,7 @@ if __name__ == "__main__":
     print("set_clutch2 False", s.set_clutch2(False))
     print("get_clutchstatus", s.get_clutchstatus())
     print("get_localcontrol", s.get_localcontrol())
-    print("get_platfromdown", s.get_platfromdown())
+    print("get_platformdown", s.get_platformdown())
     print("get_limits", s.get_limits())
     print("read_24v", s.read_24v())
     print("read_pressure", s.read_pressure())
@@ -358,13 +358,13 @@ if __name__ == "__main__":
         print(f"set_accel {i} 50", s.set_accel(i, 500))
         print(f"set_decel {i} 50", s.set_decel(i, 600))
     print("get_encstat", s.get_encstat())
-    # print("set_tubefans True", s.set_tubefans(True))
-    # print("set_tubefans False", s.set_tubefans(False))
+    print("set_tubefans True", s.set_tubefans(True))
+    print("set_tubefans False", s.set_tubefans(False))
+    print("set_cset", s.set_cset())
     # print("set_exit", s.set_exit())
     # print("set_slew", s.set_slew())
     # print("set_slew COARSE_NORMAL", s.set_slew(SwopeSlewCoarse.NORMAL))
     # print("set_slew COARSE_STOP", s.set_slew(SwopeSlewCoarse.COARSE_STOP))
     # print("set_slew COARSE_TRACK", s.set_slew(SwopeSlewCoarse.COARSE_TRACK))
-    # print("set_cset", s.set_cset())
-    # print("set_wave", s.set_wave(500))
+    print("set_wave", s.set_wave(500))
 
