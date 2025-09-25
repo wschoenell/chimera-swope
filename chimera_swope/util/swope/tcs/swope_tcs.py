@@ -30,13 +30,13 @@ class SwopeSlewCoarse:
 
 class SwopeTCS:
 
-    def __init__(self) -> None:
+    def __init__(self, host="localhost") -> None:
         self._connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._connection.connect(("localhost", 50000))
+        self._connection.connect((host, 50000))
 
     def send_command(self, cmd):
         self._connection.send(json.dumps(cmd).encode())
-        ret = json.loads(self._connection.recv(1024))
+        ret = json.loads(self._connection.recv(64*1024)) # 64kB buffer (max size of a TCP packet)
         status = ret.pop("ok", True)
         if not status:
             raise Exception(f"Command failed: {cmd} -> {json.dumps(ret)}")

@@ -106,7 +106,7 @@ def test_set_focus_stop(swope_tcs):
 
 def test_get_version(swope_tcs):
     version = swope_tcs.get_version()
-    assert version == "Swope-TCS version 1.1.8 Simulator"
+    assert version == "Swope-TCS version 1.1.10 Simulator"
 
 def test_set_clutch1_true(swope_tcs):
     assert swope_tcs.set_clutch1(True) is True
