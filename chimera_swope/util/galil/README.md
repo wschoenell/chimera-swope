@@ -30,6 +30,6 @@ Example usage
 
 ```python
 from galil.galil import Galil
-g = Galil("10.7.45.146")
+g = Galil("10.8.80.120")
 g.move_to_angle(0)
-````
+```
