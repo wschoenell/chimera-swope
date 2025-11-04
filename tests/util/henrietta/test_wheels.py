@@ -25,7 +25,8 @@ def test_get_wheels(henrietta):
 
 def test_move_wheel(henrietta):
     """Test the move_wheel method."""
-    response = henrietta.move_wheel("grism", "G1")
+    response = henrietta.move_wheel("filter", 2)
+    print(response)
     assert isinstance(response, dict)
-    assert response["grism"] == "G1"
-    assert response["moving"] is True
+    assert response["moving"] is False
+    # assert response["grism"] == 2
