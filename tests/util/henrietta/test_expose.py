@@ -12,7 +12,6 @@ def henrietta():
     h.close()
 
 
-@pytest.mark.skip("Skipping test_expose as it requires a real Henrietta instance.")
 def test_expose(henrietta):
     """Test the expose method."""
     assert henrietta.expose(1.0)

@@ -9,7 +9,7 @@ class Henrietta:
         self.socket = None
         self._connected = False
         self.wheels = ["grism", "diffuser", "filter", "slit", "slide", "moving"]
-        self.move_timeout = 30  # seconds
+        self.move_timeout = 40  # seconds
 
     def open(self):
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -46,6 +46,10 @@ class Henrietta:
         else:
             # Parse the provided string
             response = parse_str.strip().split(",")
+        if "-Efailed" in response[0]:
+            raise RuntimeError(
+                "Failed to get wheels information. State may be invalid."
+            )
         ret = dict(zip(self.wheels, response))
         ret["moving"] = ret["moving"] == "1"  # Convert moving to boolean
         return ret
@@ -109,5 +113,13 @@ class Henrietta:
         return response.decode().strip() == "ok"
 
     def expose(self, seconds: float | None = None) -> bool:
-        self.exposure_time(seconds)
-        return self.start_exposure()
+        if seconds is not None:
+            self.last_exptime = self.exposure_time(seconds)
+        self.start_exposure()
+        if not self.is_exposing:
+            raise RuntimeError("Failed to start exposure.")
+        # Wait for the exposure to complete
+        while self.is_exposing:
+            time.sleep(0.1)
+
+        return True
