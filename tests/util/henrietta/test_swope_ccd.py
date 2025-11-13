@@ -21,7 +21,7 @@ def test_get_wheels_invalid(swope_ccd):
 
 def test_get_wheels(swope_ccd):
     """Test the get_wheels method."""
-    assert swope_ccd.move_filter("Filter15")  # Move to a valid filter position first
+    assert swope_ccd.move_filter("B(LC3013)")  # Move to a valid filter position first
     wheels = swope_ccd.get_wheels()
     assert isinstance(wheels, dict)
     assert "filter" in wheels
@@ -31,16 +31,25 @@ def test_get_wheels(swope_ccd):
 
 def test_move_wheel(swope_ccd):
     """Test the move_wheel method."""
-    response = swope_ccd.move_wheel("filter", "Filter11")
+    response = swope_ccd.move_wheel("filter", "u")
     assert isinstance(response, dict)
     assert response["moving"] is False
-    assert response["filter"] == "Filter11"
+    assert response["filter"] == "u"
 
 
 def test_move_filter_wheel(swope_ccd):
     """Test the move_filter method."""
-    response = swope_ccd.move_filter("Filter12")
+    response = swope_ccd.move_filter("g")
     print("response:", response)
     assert isinstance(response, dict)
     assert response["moving"] is False
-    assert response["filter"] == "Filter12"
+    assert response["filter"] == "g"
+
+
+def test_set_exposure_type(swope_ccd):
+    """Test the set_exposure_type method."""
+    assert swope_ccd.set_exposure_type("BIAS")
+    assert swope_ccd.set_exposure_type("bias")
+    assert swope_ccd.set_exposure_type("DARK")
+    assert swope_ccd.set_exposure_type("FLAT")
+    assert swope_ccd.set_exposure_type("OBJECT")
