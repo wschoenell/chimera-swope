@@ -1,6 +1,6 @@
 import time
 import pytest
-from swope.tcs.swope_tcs import SwopeTCS, SwopeDomeShutter, SwopeScreenPos, SwopeFocuser
+from swope.tcs.swope_tcs import SwopeSlewCoarse, SwopeTCS, SwopeDomeShutter, SwopeScreenPos, SwopeFocuser
 
 @pytest.fixture(scope="module")
 def swope_tcs():
@@ -16,6 +16,29 @@ def test_get_status(swope_tcs):
 
 def test_set_nextobj(swope_tcs):
     assert swope_tcs.set_nextobj(1.023, -29.087, 2000, "Orion", 180) is True
+
+def test_set_slew(swope_tcs):
+    assert swope_tcs.get_poweron() is False  # should start powered off
+    
+    # can't power on and slew in simulator currently
+    with pytest.raises(Exception):
+        swope_tcs.set_slew()
+    with pytest.raises(Exception):
+        swope_tcs.set_slew(coarse=SwopeSlewCoarse.COARSE_TRACK)
+
+def test_set_offset(swope_tcs):
+    # tracking off:
+    swope_tcs.set_track(False)
+    with pytest.raises(Exception) as execinfo:
+        swope_tcs.set_offset(10.5, -5.25)
+        assert "Telescope isn't tracking" in str(execinfo.value)
+    # tracking on, fast gear
+    swope_tcs.set_track(True)
+    with pytest.raises(Exception) as execinfo: 
+        swope_tcs.set_offset(10.5, -5.25)
+        assert "Telescope isn't on slow gear" in str(execinfo.value)
+    # tracking on, slow gear
+    # todo: can't power on and slew in simulator currently
 
 def test_set_slew_stop(swope_tcs):
     assert swope_tcs.set_slew_stop() is True
@@ -71,6 +94,22 @@ def test_set_dome_shutter_close(swope_tcs):
 def test_set_dome_shutter_stop(swope_tcs):
     assert swope_tcs.set_dome_shutter(SwopeDomeShutter.STOP) is True
 
+# def test_set_dome_azimuth(swope_tcs):
+#     assert swope_tcs.set_dome_azimuth(180) is True
+
+def test_get_dome_shutter(swope_tcs):
+    status = swope_tcs.get_dome_shutter()
+    assert status in [SwopeDomeShutter.OPEN, SwopeDomeShutter.CLOSE]
+
+def test_is_dome_in_sync(swope_tcs):
+    assert swope_tcs.is_dome_in_sync() is False  # should start out of sync
+
+def test_is_dome_moving(swope_tcs):
+    assert swope_tcs.is_dome_moving() is False  # should start not moving
+
+def test_get_domelight(swope_tcs):
+    assert swope_tcs.get_domelight() is False  # should start off
+
 def test_set_screenpos_up(swope_tcs):
     assert swope_tcs.set_screenpos(SwopeScreenPos.UP) is True
 
@@ -79,6 +118,18 @@ def test_set_screenpos_down(swope_tcs):
 
 def test_set_screenpos_stop(swope_tcs):
     assert swope_tcs.set_screenpos(SwopeScreenPos.STOP) is True
+
+def test_get_screenpos(swope_tcs):
+    pos = swope_tcs.get_screenpos()
+    assert type(pos) == float
+
+def test_get_screenopen(swope_tcs):
+    assert swope_tcs.get_screenopen() is True  # should start open
+
+def test_get_temp(swope_tcs):
+    temp = swope_tcs.get_temp()
+    print("Temperature readings:", temp)
+    assert len(temp) == 2  # should return two temperature readings
 
 def test_set_poweron_true(swope_tcs):
     assert swope_tcs.set_poweron(True) is True
@@ -90,10 +141,13 @@ def test_set_guide_false(swope_tcs):
     assert swope_tcs.set_guide(False) is True
 
 def test_set_focus(swope_tcs):
-    assert swope_tcs.set_focus(0.5) is True
+    assert swope_tcs.set_focus(20042) is True
+
+def test_set_focuser_setpoint(swope_tcs):
+    assert swope_tcs.set_focuser_setpoint(20042) is True
 
 def test_get_focus(swope_tcs):
-    assert swope_tcs.get_focus() == 0
+    assert swope_tcs.get_focus() == 20042
 
 def test_set_focus_auto(swope_tcs):
     assert swope_tcs.set_focus(SwopeFocuser.AUTO) is True
@@ -106,7 +160,7 @@ def test_set_focus_stop(swope_tcs):
 
 def test_get_version(swope_tcs):
     version = swope_tcs.get_version()
-    assert version == "Swope-TCS version 1.1.10 Simulator"
+    assert version == "Swope-TCS version 1.1.11 Simulator"
 
 def test_set_clutch1_true(swope_tcs):
     assert swope_tcs.set_clutch1(True) is True

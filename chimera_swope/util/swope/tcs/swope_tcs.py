@@ -1,13 +1,14 @@
 import socket
 import json
 import enum
-from rich import print
+import time
 
 
 class SwopeDomeShutter(enum.Enum):
-    OPEN = enum.auto()
-    CLOSE = enum.auto()
-    STOP = enum.auto()
+    # TODO verify values
+    STOP = 0
+    OPEN = 1
+    CLOSE = 2
 
 
 class SwopeFocuser(enum.Enum):
@@ -30,29 +31,36 @@ class SwopeSlewCoarse:
 
 class SwopeTCS:
 
-    def __init__(self, host="localhost") -> None:
+    def __init__(self, host: str = "localhost") -> None:
         self._connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._connection.connect((host, 50000))
+        self._last_status_time = 0
+        self._status = {}
 
     def send_command(self, cmd):
+        print(f"Sending command: {cmd}")
         self._connection.send(json.dumps(cmd).encode())
-        ret = json.loads(self._connection.recv(64*1024)) # 64kB buffer (max size of a TCP packet)
+        time.sleep(0.1)  # give the server some time to process
+        ret = json.loads(self._connection.recv(64 * 1024))  # 64kB buffer (max size of a TCP packet)
         status = ret.pop("ok", True)
         if not status:
             raise Exception(f"Command failed: {cmd} -> {json.dumps(ret)}")
         return ret if len(ret) > 0 else True
 
-    def set_nextobj(self, ra: float, dec: float, equinox: float, objname: str, dome_az: float) -> bool:
+    def set_nextobj(
+        self, ra: float, dec: float, equinox: float = 2000, objname: str | None = None, dome_az: float | None = None
+    ) -> bool:
         """Set the coordinates of a new target"""
-        cmd = {"Command": "NEXTOBJ", "RA": ra, "Dec": dec, "Equinox": equinox, "Object": objname, "DOME_AZI": dome_az}
+        cmd = {"Command": "NEXTOBJ", "RA": ra, "Dec": dec, "Equinox": equinox}
+        if objname is not None:
+            cmd["OBJNAME"] = objname
+        if dome_az is not None:
+            cmd["DOMEAZ"] = dome_az
         return self.send_command(cmd)
 
-    def set_slew(self, coarse: SwopeSlewCoarse | None = None) -> bool:
+    def set_slew(self, coarse: SwopeSlewCoarse = SwopeSlewCoarse.NORMAL) -> bool:
         """Go to coordinates loaded by NEXTOBJ."""
-        if coarse is None:
-            cmd = {"Command": "SLEW"}
-        else:
-            cmd = {"Command": "SLEW", "Coarse": coarse}
+        cmd = {"Command": "SLEW", "Coarse": coarse}
         return self.send_command(cmd)
 
     def set_slew_stop(self) -> bool:
@@ -60,10 +68,21 @@ class SwopeTCS:
         cmd = {"Command": "SLEWSTOP"}
         return self.send_command(cmd)
 
-    def get_status(self):
+    def get_status(self, force_update: bool = False) -> dict:
         """Responds with system variables."""
+        if not force_update and (time.time() - self._last_status_time) < 1:  # limit to 1 request per second
+            return self._status
         cmd = {"Command": "STATUS"}
-        return self.send_command(cmd)
+        n_retries = 3
+        while n_retries > 0:
+            try:
+                self._status = self.send_command(cmd)  # sometimes status command returns incomplete data, so retry
+                break
+            except Exception as e:
+                print(f"Failed to get status: {e}")
+                n_retries -= 1
+        self._last_status_time = time.time()
+        return self._status
 
     def set_track(self, track: bool) -> bool:
         """Enables tracking."""
@@ -127,6 +146,10 @@ class SwopeTCS:
         cmd = {"Command": "DOMELIGHT", "ENABLE": enable}
         return self.send_command(cmd)
 
+    def get_domelight(self) -> bool:
+        """Reports dome light status."""
+        return self.get_status()["DomeLights"]
+
     def set_dome_auto(self, auto: bool) -> bool:
         """Controls dome azimuth."""
         cmd = {"Command": "DOME", "SET": "AUTO" if auto else "STOP"}
@@ -142,6 +165,27 @@ class SwopeTCS:
         }
         return self.send_command(cmd)
 
+    def get_dome_shutter(self) -> SwopeDomeShutter:
+        """Reports dome shutter status."""
+        return SwopeDomeShutter.OPEN if self.get_status()["Dome_shutter_is_open"] else SwopeDomeShutter.CLOSE
+
+    def is_dome_in_sync(self) -> bool:
+        """Reports if dome is in sync with telescope."""
+        return self.get_status()["Dome_is_in_sync_with_tel"]
+
+    def is_dome_moving(self) -> bool:
+        """Reports if dome is moving."""
+        return self.get_status()["Dome_is_slewing"]
+    
+    def is_focuser_moving(self) -> bool:
+        """Reports if focuser is moving."""
+        return self.get_status()["FocusMoving"]
+
+    # def set_dome_azimuth(self, azimuth: float) -> bool:
+    #     """Sets dome azimuth."""
+    #     cmd = {"Command": "DOME", "SET": "MANUAL", "AZIMUTH": azimuth}
+    #     return self.send_command(cmd)
+
     def set_screenpos(self, pos: SwopeScreenPos) -> bool:
         """Controls windscreen position."""
         cmd = {"Command": "SCREENPOS", "GO": pos.value}
@@ -151,6 +195,27 @@ class SwopeTCS:
         """Enables motor drivers."""
         cmd = {"Command": "POWER_ON", "ENABLE": enable}
         return self.send_command(cmd)
+
+    def get_poweron(self) -> bool:
+        return self.get_status()["Init_done"]
+
+    def get_screenpos(self) -> float:
+        """Reports windscreen position."""
+        cmd = {"Command": "SCREENPOS"}
+        status = self.send_command(cmd)
+        return float(status["ScreenPos"])
+
+    def get_screenopen(self) -> bool:
+        """Reports if windscreen is fully open."""
+        cmd = {"Command": "SCREENPOS"}
+        status = self.send_command(cmd)
+        return bool(status["ScreenLimitSwitch"])
+
+    def get_temp(self):
+        """Reports temperatures from sensors."""
+        self.get_status()
+        t = [self._status["Temperature1"], self._status["Temperature2"]]
+        return t
 
     def set_guide(self, enable: bool) -> bool:
         """Enables guide commands."""
@@ -176,8 +241,7 @@ class SwopeTCS:
 
     def get_focus(self) -> int:
         """Reports focus position."""
-        cmd = {"Command": "FOCUSER"}
-        return self.send_command(cmd)["FocusPos"]
+        return self.get_status()["FocusPos"]
 
     def get_version(self) -> str:
         """Reports TCS software version."""
@@ -206,13 +270,10 @@ class SwopeTCS:
 
     def get_localcontrol(self) -> bool:
         """Reports local or remote console mode."""
-        cmd = {"Command": "LOCALCONTROL"}
-        return self.send_command(cmd)["LocalControl"]
+        return self.get_status()["LocalControl"]
 
     def get_platformdown(self) -> bool:
-        """Reports if the platform is completely down."""
-        cmd = {"Command": "PLATFORMDOWN"}
-        return self.send_command(cmd)["Platform_is_down"]
+        return self.get_status()["Platformdown"]
 
     def get_limits(self):
         """
@@ -283,88 +344,8 @@ class SwopeTCS:
         """Reports statistics on encoders operation."""
         cmd = {"Command": "ENCSTAT"}
         return self.send_command(cmd)
-    
+
     def set_tubefans(self, enable: bool) -> bool:
         """Controls tube fans."""
         cmd = {"Command": "TUBEFANS", "ENABLE": enable}
         return self.send_command(cmd)
-
-
-if __name__ == "__main__":
-    s = SwopeTCS()
-    print("get_status", s.get_status())
-    print("set_nextobj", s.set_nextobj(1.023, -29.087, 2000, "Orion", 180))
-    print("set_slew_stop", s.set_slew_stop())
-    print("set_track True", s.set_track(True))
-    print("set_track False", s.set_track(False))
-    print("set_trackrate", s.set_trackrate(1.5, -2, 225450))
-    print("set_resetcset", s.set_resetcset())
-    print("set_zeropoint", s.set_zeropoint(200.456, -100.879))
-    print("set_tpoint true", s.set_tpoint(True))
-    print("set_tpoint false", s.set_tpoint(False))
-    print("set_keypad True", s.set_keypad(True))
-    print("set_keypad False", s.set_keypad(False))
-    print("ping", s.ping())
-    print("set_domelight True", s.set_domelight(True))
-    print("set_domelight False", s.set_domelight(False))
-    print("set_dome_auto True/AUTO", s.set_dome_auto(True))
-    print("set_dome_auto False/Manual", s.set_dome_auto(False))
-    print("set_dome_shutter OPEN", s.set_dome_shutter(SwopeDomeShutter.OPEN))
-    print("set_dome_shutter CLOSE", s.set_dome_shutter(SwopeDomeShutter.CLOSE))
-    print("set_dome_shutter STOP", s.set_dome_shutter(SwopeDomeShutter.STOP))
-    print("set_screenpos", s.set_screenpos(SwopeScreenPos.UP))
-    print("set_screenpos", s.set_screenpos(SwopeScreenPos.DOWN))
-    print("set_screenpos", s.set_screenpos(SwopeScreenPos.STOP))
-    print("set_poweron True", s.set_poweron(True))
-    print("set_poweron False", s.set_poweron(False))
-    # print("set_guide True", s.set_guide(True))
-    print("set_guide False", s.set_guide(False))
-    print("set_focus_tempcoef", s.set_focus_tempcoef(0.5, 0.3, 0.2, 0.1))
-    print("set_focus 0.5", s.set_focus(0.5))
-    print("get_focus", s.get_focus())
-    print("set_focus SwopeFocuser.AUTO", s.set_focus(SwopeFocuser.AUTO))
-    print("set_focus SwopeFocuser.MANUAL", s.set_focus(SwopeFocuser.MANUAL))
-    print("set_focus SwopeFocuser.STOP", s.set_focus(SwopeFocuser.STOP))
-    print("get_version", version := s.get_version())
-    assert version == "Swope-TCS version 1.1.8 Simulator"
-    print("set_clutch1 True", s.set_clutch1(True))
-    print("set_clutch1 False", s.set_clutch1(False))
-    print("set_clutch2 True", s.set_clutch2(True))
-    print("set_clutch2 False", s.set_clutch2(False))
-    print("get_clutchstatus", s.get_clutchstatus())
-    print("get_localcontrol", s.get_localcontrol())
-    print("get_platformdown", s.get_platformdown())
-    print("get_limits", s.get_limits())
-    print("read_24v", s.read_24v())
-    print("read_pressure", s.read_pressure())
-    print("read_analog 0", s.read_analog(0))
-    print("read_analog 1", s.read_analog(1))
-    print("read_analog 2", s.read_analog(2))
-    print("read_analog 3", s.read_analog(3))
-    print("read_analog4_20 0", s.read_analog4_20(0))
-    print("read_analog4_20 1", s.read_analog4_20(1))
-    print("read_analog4_20 2", s.read_analog4_20(2))
-    print("read_analog4_20 3", s.read_analog4_20(3))
-    print("set_focuser_ramp 50", s.set_focuser_ramp(50))
-    print("set_focuser_delay 28", s.set_focuser_delay(28))
-    print("get_focuser_status", s.get_focuser_status())
-    for i in [2, 3, 4, 5]:
-        """
-        Motor number correspondence: 2: HA SLOW
-        3: HA FAST
-        4: DEC SLOW
-        5: DEC FAST
-        """
-        print(f"set_accel {i} 50", s.set_accel(i, 500))
-        print(f"set_decel {i} 50", s.set_decel(i, 600))
-    print("get_encstat", s.get_encstat())
-    print("set_tubefans True", s.set_tubefans(True))
-    print("set_tubefans False", s.set_tubefans(False))
-    print("set_cset", s.set_cset())
-    # print("set_exit", s.set_exit())
-    # print("set_slew", s.set_slew())
-    # print("set_slew COARSE_NORMAL", s.set_slew(SwopeSlewCoarse.NORMAL))
-    # print("set_slew COARSE_STOP", s.set_slew(SwopeSlewCoarse.COARSE_STOP))
-    # print("set_slew COARSE_TRACK", s.set_slew(SwopeSlewCoarse.COARSE_TRACK))
-    print("set_wave", s.set_wave(500))
-
