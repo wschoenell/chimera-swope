@@ -112,7 +112,19 @@ class Henrietta:
         response = self.socket.recv(1024)
         return response.decode().strip() == "ok"
 
-    def expose(self, seconds: float | None = None) -> bool:
+    def set_object_name(self, object_name: str) -> bool:
+        if not self._connected:
+            raise ConnectionError("Henrietta is not connected.")
+        # Send a command to start the exposure
+        self.socket.sendall(f"object {object_name}\n".encode())
+        response = self.socket.recv(1024)
+        return response.decode().strip() == "ok"
+
+    def expose(
+        self, seconds: float | None = None, object_name: str | None = None
+    ) -> bool:
+        if object_name is not None:
+            self.set_object_name(object_name)
         if seconds is not None:
             self.last_exptime = self.exposure_time(seconds)
         self.start_exposure()
