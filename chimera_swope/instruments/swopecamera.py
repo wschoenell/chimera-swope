@@ -21,6 +21,7 @@ class SwopeCamera(CameraBase, FilterWheelBase):
         "ccd_height": 2048 * 2,
         "pixel_size_x": 15.0,
         "pixel_size_y": 15.0,
+        "telescope_focal_length": 7000.0,
     }
 
     def __init__(self):
@@ -90,6 +91,10 @@ class SwopeCamera(CameraBase, FilterWheelBase):
         self.swope_ccd.move_filter(filter_name)
 
     def _expose(self, image_request: ImageRequest):
+        objname = ""
+        if "object_name" in image_request and image_request["object_name"] is not None:
+            objname = image_request["object_name"]
+        self.swope_ccd.set_object_name(objname)
         self.expose_begin(image_request)
 
         status = CameraStatus.OK
@@ -119,9 +124,9 @@ class SwopeCamera(CameraBase, FilterWheelBase):
         self.readout_begin(image_request)
 
         links = self.get_fits_links()
-        array_4, header_4 = fits.getdata(os.path.expanduser(links[0]), header=True)
-        array_3, header_3 = fits.getdata(os.path.expanduser(links[1]), header=True)
-        array_2, header_2 = fits.getdata(os.path.expanduser(links[2]), header=True)
+        array_4, _ = fits.getdata(os.path.expanduser(links[0]), header=True)
+        array_3, _ = fits.getdata(os.path.expanduser(links[1]), header=True)
+        array_2, _ = fits.getdata(os.path.expanduser(links[2]), header=True)
         array_1, header = fits.getdata(os.path.expanduser(links[3]), header=True)
 
         pix = concatenate_quad_arrays(
