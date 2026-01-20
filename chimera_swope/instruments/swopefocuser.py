@@ -9,6 +9,7 @@ from chimera_swope.instruments.swopebase import SwopeBase
 class SwopeFocuser(FocuserBase, SwopeBase):
     __config__ = {"tcs_host": "127.0.0.1"}
     __config__["device"] = __config__["tcs_host"]
+    __config__["focuser_model"] = "Swope TCS Focuser"
 
     def __init__(self):
         FocuserBase.__init__(self)
