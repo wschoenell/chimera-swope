@@ -135,3 +135,29 @@ class Henrietta:
             time.sleep(0.1)
 
         return True
+
+    def set_exposure_type(self, type: str) -> bool:
+        if type == "zero":
+            type = "bias"
+        if type == "skyflat":
+            type = "flat"
+        if type not in [
+            "BIAS",
+            "DARK",
+            "FLAT",
+            "OBJECT",
+            "bias",
+            "dark",
+            "flat",
+            "object",
+        ]:
+            raise ValueError(
+                f"Invalid exposure type: {type}. Must be one of BIAS, DARK, FLAT, OBJECT."
+            )
+        if not self._connected:
+            raise ConnectionError("Henrietta is not connected.")
+        # Send a command to set the exposure type
+        command = f"imagetype {type.lower()}\n".encode()
+        self.socket.sendall(command)
+        response = self.socket.recv(1024)
+        return response.decode().strip() == type.lower() # FIXME: fix for swope CCD
