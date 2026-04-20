@@ -363,12 +363,12 @@ requires-dist = [
     { name = "astropy", specifier = ">=7.2.0" },
     { name = "beautifulsoup4", specifier = ">=4.14.3" },
     { name = "chimera", directory = "../chimera" },
-    { name = "henrietta", directory = "../../henrietta-python" },
+    { name = "henrietta", directory = "../henrietta-python" },
     { name = "matplotlib", specifier = ">=3.10.7" },
     { name = "nicegui", specifier = ">=3.2.0" },
     { name = "pywebview", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.32.5" },
-    { name = "swope", directory = "../../swope-python" },
+    { name = "swope", directory = "../swope-python" },
 ]
 
 [[package]]
@@ -528,6 +528,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/a9/95/a3dbbb5028f35eafb
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl", hash = "sha256:85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30", size = 8321, upload-time = "2023-10-07T05:32:16.783Z" },
 ]
+
+[[package]]
+name = "dlipower"
+version = "1.0.176"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "requests" },
+    { name = "six" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7d/d0/8ca8d5a8ab971c8722521afcceaaf2ebef899bc08d9e39f8416387496ee5/dlipower-1.0.176.tar.gz", hash = "sha256:5fb0f857bdc5a062cce179aacd2635e6ad3109957e799b4e50db0d10995be704", size = 13362, upload-time = "2018-06-16T07:34:24.728Z" }
 
 [[package]]
 name = "docutils"
@@ -722,16 +733,20 @@ wheels = [
 [[package]]
 name = "henrietta"
 version = "0.1.0"
-source = { directory = "../../henrietta-python" }
+source = { directory = "../henrietta-python" }
 dependencies = [
+    { name = "dlipower" },
     { name = "pytest" },
     { name = "pytest-cover" },
+    { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "dlipower", specifier = ">=1.0.176" },
     { name = "pytest", specifier = ">=8.3.3" },
     { name = "pytest-cover", specifier = ">=3.0.0" },
+    { name = "requests", specifier = ">=2.32.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1912,7 +1927,7 @@ wheels = [
 [[package]]
 name = "swope"
 version = "0.1.0"
-source = { directory = "../../swope-python" }
+source = { directory = "../swope-python" }
 dependencies = [
     { name = "pytest" },
     { name = "pytest-cov" },
