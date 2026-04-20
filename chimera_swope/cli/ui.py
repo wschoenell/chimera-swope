@@ -398,14 +398,14 @@ def setup() -> None:
         tweet.subscribe(tweet_handler)
 
         with ui.tabs().classes("w-full") as tabs:
-            if proxies["telescope"]:
-                ui.tab("Telescope")
-            if proxies["rotator"]:
-                ui.tab("Rotator")
-            ui.tab("Henrietta")
-            ui.tab("Scheduler")
-            if proxies["dome"]:
-                ui.tab("Dome")
+            # if proxies["telescope"]:
+            #     ui.tab("Telescope")
+            # if proxies["rotator"]:
+            #     ui.tab("Rotator")
+            # ui.tab("Henrietta")
+            # ui.tab("Scheduler")
+            # if proxies["dome"]:
+            #     ui.tab("Dome")
             ui.tab("LN2")
             ui.tab("Settings", label="", icon="settings")
 
@@ -540,8 +540,8 @@ def setup() -> None:
         # ui.separator()
         # ui.button("Release", on_click=release_operator)
 
-        with ui.footer():
-            ui.label("This is a label at the bottom of the page.")
+        # with ui.footer():
+        #     ui.label("This is a label at the bottom of the page.")
 
     # Start periodic updates
     app.timer(1, update_proxy_data)
@@ -558,3 +558,7 @@ ui.run(
     dark=True,
     reload=True,
 )
+
+
+def main() -> None:
+    """Entry point stub for ``chimera-ui``; ``ui.run()`` runs at module import."""
