@@ -16,6 +16,8 @@ from nicegui.events import (
     ValueChangeEventArguments,
 )
 
+from chimera_swope.cli import ln2_panel
+
 
 class ToggleButton(ui.button):
     def __init__(self, *args, keyboard=None, **kwargs) -> None:
@@ -404,6 +406,7 @@ def setup() -> None:
             ui.tab("Scheduler")
             if proxies["dome"]:
                 ui.tab("Dome")
+            ui.tab("LN2")
             ui.tab("Settings", label="", icon="settings")
 
         # Determine first available tab
@@ -517,6 +520,9 @@ def setup() -> None:
                     {"cols": 120, "rows": 40, "convertEol": True}
                 )
                 state["terminal"].on_bell(lambda: ui.notify("🔔 scheduler 🔔"))
+
+            with ui.tab_panel("LN2"):
+                ln2_panel.render()
 
             with ui.tab_panel("Settings"):
                 ui.label("Alert Sounds:")
