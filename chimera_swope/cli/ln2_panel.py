@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -46,8 +47,11 @@ def _load() -> FillConfig | None:
         return None
 
 
-def render() -> None:
-    """Render the LN2 tab into the current nicegui container."""
+def render(on_stopped: Callable[[], None] | None = None) -> None:
+    """Render the LN2 tab into the current nicegui container.
+
+    ``on_stopped`` fires once per fill completion (any stop reason).
+    """
 
     cfg = _load()
     if cfg is None:
@@ -58,18 +62,22 @@ def render() -> None:
         return
 
     controller = FillController(cfg)
-    ui_state = {"confirm_name": ""}
+    ui_state: dict = {"confirm_name": "", "prev_state": FillState.IDLE}
 
-    with ui.column().classes("gap-4 w-full"):
-        last_label = ui.label().classes("text-sm")
-        state_pill = ui.label("IDLE").classes("p-2 rounded bg-gray-300")
-
+    container = ui.column().classes("gap-4 w-full")
+    with container:
         with ui.row().classes("gap-4 items-center"):
+            start_btn = ui.button("Start", color="green", icon="water_drop")
+            stop_btn = ui.button("Stop fill", color="red", icon="stop").props("outline")
             elapsed_label = ui.label("00:00").classes("text-3xl font-mono")
-            volts_label = ui.label("sensor: -- V").classes("text-sm")
 
-        start_btn = ui.button("Start LN2 top-off", color="green", icon="water_drop")
-        stop_btn = ui.button("Stop fill", color="red", icon="stop").props("outline")
+        state_pill = ui.label("IDLE").classes(
+            "px-3 py-1 rounded-full text-sm font-semibold tracking-wide "
+            "bg-slate-200 text-slate-700 w-fit"
+        )
+
+        volts_label = ui.label("sensor: -- V").classes("text-sm")
+        last_label = ui.label().classes("text-sm")
 
     def _refresh_last_fill() -> None:
         rec = controller.last_fill()
@@ -82,26 +90,41 @@ def render() -> None:
             )
 
     def _refresh_status() -> None:
-        status = controller.status()
-        elapsed_label.text = _mmss(status.elapsed_s)
-        v = status.last_sensor_volts
-        volts_label.text = f"sensor: {v:.2f} V" if v is not None else "sensor: -- V"
+        with container:
+            status = controller.status()
+            elapsed_label.text = _mmss(status.elapsed_s)
+            v = status.last_sensor_volts
+            volts_label.text = f"sensor: {v:.2f} V" if v is not None else "sensor: -- V"
 
-        is_idle = status.state == FillState.IDLE
-        start_btn.set_visibility(is_idle)
-        stop_btn.set_visibility(not is_idle)
+            is_idle = status.state == FillState.IDLE
+            start_btn.set_visibility(is_idle)
+            stop_btn.set_visibility(not is_idle)
 
-        state_pill.text = status.state.value.upper()
-        if status.state == FillState.FILLING:
-            state_pill.classes(replace="p-2 rounded bg-amber-400 animate-pulse")
-        elif status.state == FillState.IDLE:
-            state_pill.classes(replace="p-2 rounded bg-gray-300")
-        else:
-            state_pill.classes(replace="p-2 rounded bg-blue-300")
+            prev = ui_state["prev_state"]
+            if prev != FillState.IDLE and status.state == FillState.IDLE:
+                # Fill just completed; play alert on the UI event loop.
+                if on_stopped is not None:
+                    try:
+                        on_stopped()
+                    except Exception:
+                        log.exception("on_stopped callback failed")
+                _refresh_last_fill()
+            ui_state["prev_state"] = status.state
+
+            state_pill.text = status.state.value.upper()
+            base = "px-3 py-1 rounded-full text-sm font-semibold tracking-wide w-fit "
+            styles = {
+                FillState.IDLE: "bg-slate-200 text-slate-700",
+                FillState.STARTING: "bg-amber-500 text-white",
+                FillState.FILLING: "bg-sky-500 text-white animate-pulse",
+                FillState.STOPPING: "bg-orange-500 text-white",
+            }
+            state_pill.classes(replace=base + styles[status.state])
 
     def _on_event(_event: FillEvent) -> None:
-        # Called from the controller's background thread; nicegui is
-        # thread-safe for these simple label/prop updates.
+        # Called from the controller's background thread. Keep this to
+        # passive label updates — audio playback is handled by the UI
+        # timer so it runs on the event loop.
         try:
             _refresh_status()
             _refresh_last_fill()
@@ -138,6 +161,7 @@ def render() -> None:
     start_btn.on("click", lambda _: _open_confirm_dialog())
     stop_btn.on("click", lambda _: controller.stop("manual"))
 
-    ui.timer(1.0, _refresh_status)
+    with container:
+        ui.timer(1.0, _refresh_status)
     _refresh_status()
     _refresh_last_fill()

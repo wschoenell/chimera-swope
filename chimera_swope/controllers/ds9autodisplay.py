@@ -8,7 +8,6 @@ from astropy.samp import SAMPHubError, SAMPIntegratedClient
 from astropy.stats import sigma_clipped_stats
 from chimera.core.chimeraobject import ChimeraObject
 from chimera.core.event import event
-from chimera.interfaces.camera import CameraStatus
 from photutils.detection import DAOStarFinder
 
 # todo: move to another class
@@ -21,7 +20,6 @@ class Ds9AutoDisplay(ChimeraObject):
     def __init__(self):
         ChimeraObject.__init__(self)
         self.ds9_client = SAMPIntegratedClient()
-        self.image_fname = None
 
     def connect_ds9(self):
         # Try pinging DS9 first
@@ -41,31 +39,19 @@ class Ds9AutoDisplay(ChimeraObject):
             )
             return False
 
-    def __start__(self):
-        def ds9_clbk(image, status):
-            if status != CameraStatus.OK:
-                return
-            if not self.connect_ds9():
-                return
-
-            self.log.info("Sending image to DS9")
-            self.image_fname = image.filename
-            self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="frame clear")
-            self.ds9_client.ecall_and_wait(
-                "c1", "ds9.set", "10", cmd=f"url file://{self.image_fname}"
-            )
-            self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="zscale")
-
-        cam = self.get_proxy(self["camera"])
-        cam.ping()
-        cam.readout_complete += ds9_clbk
+    def get_current_image_fname(self):
+        result = self.ds9_client.ecall_and_wait("c1", "ds9.get", "0", cmd="file")
+        fname = result["samp.result"]["value"].strip()
+        return fname or None
 
     def get_pa(self, detect_stars=True):
         if not self.connect_ds9():
             self.log.error("Cannot get PA: not connected to DS9")
             return
-        if self.image_fname is None and detect_stars:
-            self.log.info("No image to process")
+
+        image_fname = self.get_current_image_fname()
+        if image_fname is None and detect_stars:
+            self.log.info("No image loaded in DS9")
             return
 
         pts = []
@@ -76,10 +62,11 @@ class Ds9AutoDisplay(ChimeraObject):
         if not detect_stars:
             (x1, y1), (x2, y2) = pts
             print(f"Points: {pts}")
-            self.update_pa(np.atan2(y2 - y1, x2 - x1) * 180 / np.pi)
+            self.update_pa(float(np.atan2(y2 - y1, x2 - x1) * 180 / np.pi))
             return
 
-        data = fits.getdata(self.image_fname)
+        # detect stars in the image - needs scipy, which is not available on the old intel macs
+        data = fits.getdata(image_fname)
         _, median, std = sigma_clipped_stats(data, sigma=3.0)
         daofind = DAOStarFinder(fwhm=3.0, threshold=5.0 * std)
         sources = daofind(data - median)
@@ -89,6 +76,8 @@ class Ds9AutoDisplay(ChimeraObject):
             return
 
         self.log.info(f"Found {len(sources)} stars")
+
+        self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="regions delete all")
 
         for i, pt in enumerate(pts):
             idx = np.argmin(
@@ -106,7 +95,7 @@ class Ds9AutoDisplay(ChimeraObject):
             pts[i] = [x, y]
 
         (x1, y1), (x2, y2) = pts
-        self.update_pa(np.atan2(y2 - y1, x2 - x1) * 180 / np.pi)
+        self.update_pa(float(np.atan2(y2 - y1, x2 - x1) * 180 / np.pi))
 
     def calculate_offsets(self, ra_east, dec_east, ra_west, dec_west):
         # 1 - run astrometry.net on the image to get WCS solution

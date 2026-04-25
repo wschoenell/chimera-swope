@@ -13,9 +13,11 @@ dependencies = [
     "astropy>=7.2.0",
     "beautifulsoup4>=4.14.3",
     "chimera",
+    "galil",
     "henrietta",
     "matplotlib>=3.10.7",
     "nicegui>=3.2.0",
+    "photutils>=3.0.0",
     "pywebview>=6.0",
     "requests>=2.32.5",
     "swope",
@@ -41,4 +43,5 @@ notice-rgx = "(?i)# SPDX-FileCopyrightText:\\s\\d{4}(-(\\d{4}|present))*"
 chimera = { path = "../chimera" }
 swope = { path = "../swope-python" }
 henrietta = { path = "../henrietta-python" }
+galil = { path = "../galil" }
 
