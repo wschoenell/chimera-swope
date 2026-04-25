@@ -104,13 +104,14 @@ class Henrietta:
         response = self.socket.recv(1024)
         return float(response.decode().strip())
 
-    def start_exposure(self) -> bool:
+    def start_exposure(self) -> str:
         if not self._connected:
             raise ConnectionError("Henrietta is not connected.")
-        # Send a command to start the exposure
         self.socket.sendall(b"start\n")
-        response = self.socket.recv(1024)
-        return response.decode().strip() == "ok"
+        response = self.socket.recv(1024).decode().strip()
+        if response.startswith("-E"):
+            raise RuntimeError(f"Failed to start exposure: {response}")
+        return response
 
     def set_object_name(self, object_name: str) -> bool:
         if not self._connected:
@@ -122,19 +123,17 @@ class Henrietta:
 
     def expose(
         self, seconds: float | None = None, object_name: str | None = None
-    ) -> bool:
+    ) -> str:
         if object_name is not None:
             self.set_object_name(object_name)
         if seconds is not None:
             self.last_exptime = self.exposure_time(seconds)
-        self.start_exposure()
+        path = self.start_exposure()
         if not self.is_exposing:
             raise RuntimeError("Failed to start exposure.")
-        # Wait for the exposure to complete
         while self.is_exposing:
             time.sleep(0.1)
-
-        return True
+        return path
 
     def set_exposure_type(self, type: str) -> bool:
         if type == "zero":
@@ -160,4 +159,4 @@ class Henrietta:
         command = f"imagetype {type.lower()}\n".encode()
         self.socket.sendall(command)
         response = self.socket.recv(1024)
-        return response.decode().strip() == type.lower() # FIXME: fix for swope CCD
+        return response.decode().strip() == type.lower()  # FIXME: fix for swope CCD
