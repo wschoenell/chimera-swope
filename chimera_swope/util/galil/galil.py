@@ -24,7 +24,7 @@ class Galil(object):
     encoder_ratio: float = -25.4  # aux to main encoder ratio
     aux_counts_per_mm: float = 100_000  # aux encoder counts per mm
     soft_limits: Tuple[int, int] = (4000000, 290000000)  # aux encoder counts # 3875069/3880188/3918323, 294349046/295437003/294409804
-    zero_deg_position: float = 747.27256  # mm - measured by eye
+    zero_deg_position: float = 747.27256  # mm - measured during commissioning
 
     def __init__(self, ip_address: str, port: int = 23, auto_connect: bool = True) -> None:
         self.ip_address = ip_address
@@ -36,8 +36,7 @@ class Galil(object):
             self.connect()
 
     def connect(self) -> bool:
-        if not self.connected:
-            self.close()
+        self.close()
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._socket.connect((self.ip_address, self.port))
         self.connected = True
@@ -48,7 +47,10 @@ class Galil(object):
 
     def close(self):
         if self._socket:
-            self.motor_off()
+            try:
+                self.motor_off()
+            except Exception:
+                pass
             # self.reset()
             self._socket.close()
             self._socket = None
@@ -198,14 +200,16 @@ class Galil(object):
             print(
                 f"Diff: {x}, Aux Position: {self.get_position_aux()}, Main position: {self.get_position_main()}, Target: {distance}, Torque: {self.get_torque()}"
             )
-            # if not self.check_limits():
-            #     return False
+            if not self.check_limits():
+                return False
             time.sleep(0.01)
         print(
             f"Diff: {x}, Aux Position: {self.get_position_aux()}, Main position: {self.get_position_main()}, Target: {distance}, Torque: {self.get_torque()}"
         )
         print(f"Time taken to jog distance: {time.time() - t0:.2f} seconds")
-        return self.stop()
+        ret = self.stop()
+        time.sleep(1)
+        return ret & self.motor_off() 
 
     def stop(self) -> bool:
         return self.send_command_check(f"ST{self.axis}")
@@ -237,6 +241,17 @@ class Galil(object):
         Args:
             position (float): The target position in mm.
         """
+        # check limits
+        if position * self.aux_counts_per_mm < self.soft_limits[0]:
+            self.stop()
+            self.motor_off()
+            return False
+        if position * self.aux_counts_per_mm > self.soft_limits[1]:
+            self.stop()
+            self.motor_off()
+            return False
+        
+        # move
         t0 = time.time()
         n_tries = 5
         while n_tries > 0:
