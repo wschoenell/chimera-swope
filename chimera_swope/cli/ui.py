@@ -1,4 +1,5 @@
 import asyncio
+import math
 import os
 import random
 import time
@@ -237,6 +238,7 @@ def setup() -> None:
                 proxy = Proxy("127.0.0.1:6379/Ds9AutoDisplay/display", bus)
                 proxy.ping()
                 proxies["display"].append(proxy)
+                proxy.update_pa += rotator_offset_update
             except Exception as e:
                 ui.notify(f"Error connecting to DS9: {e}")
                 return
@@ -273,12 +275,12 @@ def setup() -> None:
     async def rotator_grab_stars_btn():
         ui.notify("Grabbing PA from DS9")
         print("Grabbing PA from DS9")
-        await run.cpu_bound(rotator_get_ds9_pa, detect_stars=True)
+        await run.io_bound(rotator_get_ds9_pa, detect_stars=True)
         ui.notify("Finished grabbing PA from DS9")
 
     async def rotator_grab_pixels_btn():
         ui.notify("Grabbing PA from DS9 (2 points)")
-        await run.cpu_bound(rotator_get_ds9_pa, detect_stars=False)
+        await run.io_bound(rotator_get_ds9_pa, detect_stars=False)
         ui.notify("Finished grabbing PA from DS9 (2 points)")
 
     def tel_handle_key_input(e: KeyEventArguments):
@@ -357,7 +359,9 @@ def setup() -> None:
         ui.button("Update", on_click=tel_aladin_update)
         return aladin_div
 
-    def tel_aladin_update(ra=None, dec=None, draw_footprint=False):
+    def tel_aladin_update(
+        ra=None, dec=None, draw_footprint=True, detector_fov_arcmin=(25.6, 3.2)
+    ):
         tel_update_coordinates()
         ra = state["current_ra"] * 15  # convert RA from hours to degrees
         dec = state["current_dec"]
@@ -366,26 +370,32 @@ def setup() -> None:
             ui.run_javascript(
                 f"""
                 aladin = A.aladin('#aladin-lite-div', {{
-                            fov:0.5, target: '{ra} {dec}', showReticle: false,
+                            fov:0.75, target: '{ra} {dec}', showReticle: false,
                             showFrame: false, showLayersControl: false, showGotoControl: false, showProjectionControl: false
                             }});
             """
             )
 
             if draw_footprint:
-                ccd_dims = 4096 * 0.435 / 3600, 4096 * 0.435 / 3600  # degrees
-                ccd_footprint = [
-                    [ra - ccd_dims[0] / 2, dec - ccd_dims[1] / 2],
-                    [ra + ccd_dims[0] / 2, dec - ccd_dims[1] / 2],
-                    [ra + ccd_dims[0] / 2, dec + ccd_dims[1] / 2],
-                    [ra - ccd_dims[0] / 2, dec + ccd_dims[1] / 2],
-                ]
-                print("CCD footprint:", ccd_footprint)
+                fov_w_deg = detector_fov_arcmin[0] / 60.0
+                fov_h_deg = detector_fov_arcmin[1] / 60.0
+                cos_dec = math.cos(math.radians(dec))
+                hw = fov_w_deg / 2.0
+                hh = fov_h_deg / 2.0
+                pa = math.radians(state.get("current_rotator", 0.0) or 0.0)
+                cos_pa, sin_pa = math.cos(pa), math.sin(pa)
+                corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+                ccd_footprint = []
+                for x, y in corners:
+                    xr = x * cos_pa - y * sin_pa
+                    yr = x * sin_pa + y * cos_pa
+                    dra = xr / cos_dec if cos_dec else xr
+                    ccd_footprint.append([ra + dra, dec + yr])
                 ui.run_javascript(
                     f"""
-                    var overlay = A.graphicOverlay({{color: '#ee2345', lineWidth: 3}});
+                    var overlay = A.graphicOverlay({{color: '#ee2345', lineWidth: 2}});
                     aladin.addOverlay(overlay);
-                    overlay.add(A.polygon({ccd_footprint}));                            
+                    overlay.add(A.polygon({ccd_footprint}));
                 """
                 )
 
@@ -398,19 +408,21 @@ def setup() -> None:
         tweet.subscribe(tweet_handler)
 
         with ui.tabs().classes("w-full") as tabs:
-            # if proxies["telescope"]:
-            #     ui.tab("Telescope")
-            # if proxies["rotator"]:
-            #     ui.tab("Rotator")
-            # ui.tab("Henrietta")
-            # ui.tab("Scheduler")
-            # if proxies["dome"]:
-            #     ui.tab("Dome")
-            ui.tab("LN2")
+            if proxies["telescope"]:
+                ui.tab("Telescope")
+            if proxies["rotator"]:
+                ui.tab("Rotator")
+            ui.tab("Henrietta")
+            ui.tab("Scheduler")
+            if proxies["dome"]:
+                ui.tab("Dome")
             ui.tab("Settings", label="", icon="settings")
+            # ui.space()
+            # ui.link("Maintenance →", "/maintenance").classes(
+            #     "self-center px-4 text-sm"
+            # )
 
         # Determine first available tab
-        first_tab = None
         if proxies["telescope"]:
             first_tab = "Telescope"
         elif proxies["rotator"]:
@@ -521,9 +533,6 @@ def setup() -> None:
                 )
                 state["terminal"].on_bell(lambda: ui.notify("🔔 scheduler 🔔"))
 
-            with ui.tab_panel("LN2"):
-                ln2_panel.render()
-
             with ui.tab_panel("Settings"):
                 ui.label("Alert Sounds:")
                 state["audio"] = ui.audio(
@@ -542,6 +551,33 @@ def setup() -> None:
 
         # with ui.footer():
         #     ui.label("This is a label at the bottom of the page.")
+
+    @ui.page("/maintenance")
+    def maintenance_page():
+        """Instrument maintenance page: LN2 top-off, etc."""
+        alert_url = (
+            "https://cdn.pixabay.com/download/audio/2025/06/11/" "audio_e064a2fc07.mp3"
+        )
+
+        def _ln2_play_audio() -> None:
+            ui.notify("LN2 fill complete", type="positive")
+            ui.run_javascript(
+                f"""
+                const a = new Audio({alert_url!r});
+                a.play().catch(e => console.warn('ln2 audio', e));
+                """
+            )
+
+        with ui.header().classes("items-center justify-between"):
+            ui.label("Instrument Maintenance").classes("text-lg font-semibold")
+            ui.link("← Main", "/").classes("text-sm")
+
+        with ui.tabs().classes("w-full") as m_tabs:
+            ui.tab("LN2")
+
+        with ui.tab_panels(m_tabs, value="LN2", animated=False).classes("w-full"):
+            with ui.tab_panel("LN2"):
+                ln2_panel.render(on_stopped=_ln2_play_audio)
 
     # Start periodic updates
     app.timer(1, update_proxy_data)

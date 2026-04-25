@@ -7,9 +7,9 @@ import numpy as np
 plt.ion()
 from astropy.io import fits
 
-pointings = 50
-skip = 18  # Use this to skip N first pointings to resume a model session
-altitude_min = 30
+pointings = 25
+skip = 0  # Use this to skip N first pointings to resume a model session
+altitude_min = 30.5
 altitude_max = 85
 azimuth_min = 5
 azimuth_max = 346
@@ -20,15 +20,15 @@ save_file_done = "pointings_done.txt"
 load_file = None
 interactive = False  # Set to False to run without user interaction
 
-use_starname = True  # Use this if the method does not support pointing by chimera
+use_starname = False  # Use this if the method does not support pointing by chimera
 use_mac_clipboard = (
     False  # Will copy name of the stars to the clipboard. Only works on mac.
 )
 
 verify_pointing = False  # Set to True to run chimera-pverify after each pointing
 expose_star = True  # Set to True to take an exposure at each pointing
-exptime = 2.0  # seconds
-filter_name = "Rc1528"
+exptime = 60  # seconds
+# filter_name = "Rc1528"
 
 # LNA
 # obs_lat = "-22:32:04"
@@ -50,9 +50,9 @@ filter_name = "Rc1528"
 obs_lat = "-29:15:25.3"
 obs_long = "-70:42:00.8"
 obs_elev = 2183
-chimera_tel = "ssh puma '. ~/.zshrc && chimera-tel'"
-chimera_cam = "ssh puma '. ~/.zshrc && chimera-cam'"
-chimera_pverify = "ssh puma '. ~/.zshrc && chimera-pverify'"
+chimera_tel = "uv run chimera-tel"
+chimera_cam = "uv run chimera-cam"
+chimera_pverify = "uv run chimera-pverify"
 
 star_catalogfile = "SAO.edb"
 # star_catalogfile = 'NGC.edb'
@@ -191,6 +191,7 @@ for point in map_points[skip:]:
     else:
         print("Pointing telescope...")
         os.system(f"{chimera_tel} --slew --alt {alt:.2f} --az {az:.2f}")
+        # XXX add rotator move
     if plot:
         ax.scatter(point[0] * np.pi / 180, 90 - point[1], color="b", s=10)
         ax.set_title(f"{i - 1} of {pointings} done", va="bottom")
@@ -202,7 +203,7 @@ for point in map_points[skip:]:
     if expose_star:
         print("Taking exposure...")
         os.system(
-            f"{chimera_cam} --expose --exptime {exptime} --filter {filter_name} --object '{star.name.replace(' ', '') if use_starname else f'alt{alt:.2f}_az{az:.2f}'}_pmhelper'"
+            f"{chimera_cam} --expose --exptime {exptime} --object '{star.name.replace(' ', '') if use_starname else f'alt{alt:.2f}_az{az:.2f}'}_flexhelper'"  # --filter {filter_name}
         )
 
     print("\a")  # Ring a bell when done.

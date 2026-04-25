@@ -3,12 +3,10 @@ import os
 
 from astropy.io import fits
 from chimera.controllers.imageserver.imagerequest import ImageRequest
-from chimera.controllers.imageserver.util import get_image_server
 from chimera.core.chimeraobject import ChimeraObject
 from chimera.instruments.camera import CameraBase
 from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraFeature, CameraStatus
-from chimera.util.image import Image
 from henrietta.henrietta import Henrietta
 
 
@@ -116,10 +114,9 @@ class HenriettaCamera(CameraBase):
         readout_mode.gain = 1.0
         readout_mode.width = 2048
         readout_mode.height = 2048
-        readout_mode.pixel_width = 9.0
-        readout_mode.pixel_height = 9.0
-        self._my_ccd = 1 << 1
-        self._readout_modes = {self._my_ccd: {self._my_readout_mode: readout_mode}}
+        readout_mode.pixel_width = 18.0
+        readout_mode.pixel_height = 18.0
+        self._readout_modes = {self._my_readout_mode: readout_mode}
 
         self.supported_features = {CameraFeature.TEMPERATURE_CONTROL: True}
 
@@ -145,24 +142,7 @@ class HenriettaCamera(CameraBase):
         return (self["pixel_size_x"], self["pixel_size_y"])
 
     def get_temperature(self):
-        return 0.0
-
-    def _save_image(self, image_request, image_data, extras=None):
-        if extras is not None:
-            self.extra_header_info.update(extras)
-
-        image_request.headers += self.get_metadata(image_request)
-        img = Image.create(image_data, image_request)
-
-        # register image on ImageServer
-        server = get_image_server(self.get_manager())
-        proxy = server.register(img)
-
-        # and finally compress the image if asked
-        if image_request["compress_format"].lower() != "no":
-            img.compress(format=image_request["compress_format"], multiprocess=True)
-
-        return proxy
+        return 0.0  # self.henrietta.get_temperatures()
 
     def _readout(self, image_request: ImageRequest):
         self.readout_begin(image_request)
@@ -171,22 +151,31 @@ class HenriettaCamera(CameraBase):
         out_fname = os.path.expanduser(self["fits_link"])
 
         pix, header = fits.getdata(out_fname, header=True)
-        # header.update({
-        #         "frame_start_time": self.__last_frame_start,
-        #         "frame_temperature": self.get_temperature(),
-        #         # "binning_factor": self._binning_factors[binning],
-        #     })
-        proxy = self._save_image(image_request, pix, extras=header)
+        header.update(
+            {
+                # "frame_start_time": self.__last_frame_start,
+                "frame_temperature": self.get_temperature(),
+                # "binning_factor": self._binning_factors[binning],
+            }
+        )
+        image = self._save_image(image_request, pix, extras=header)
 
         # [ABORT POINT]
         if self.abort.is_set():
             self.readout_complete(None, CameraStatus.ABORTED)
             return None
 
-        self.readout_complete(proxy, CameraStatus.OK)
-        return proxy
+        self.readout_complete(image.url(), CameraStatus.OK)
+        return image
 
     def _expose(self, request: ImageRequest):
+        print(
+            "Expose request:",
+            request,
+            "setting type...:",
+            self.henrietta.set_exposure_type(request["type"]),
+        )
+        assert self.henrietta.set_exposure_type(request["type"])
         self.__last_frame_start = datetime.datetime.now(datetime.UTC)
         status = CameraStatus.OK
         print("Request:", request)
