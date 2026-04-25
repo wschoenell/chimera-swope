@@ -3,10 +3,12 @@ import os
 
 from astropy.io import fits
 from chimera.controllers.imageserver.imagerequest import ImageRequest
+from chimera.controllers.imageserver.util import get_image_server
 from chimera.core.chimeraobject import ChimeraObject
 from chimera.instruments.camera import CameraBase
 from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraFeature, CameraStatus
+from chimera.util.image import Image
 from henrietta.henrietta import Henrietta
 
 
@@ -146,21 +148,28 @@ class HenriettaCamera(CameraBase):
 
     def _readout(self, image_request: ImageRequest):
         self.readout_begin(image_request)
-        # binning = image_request["binning"]
 
-        out_fname = os.path.expanduser(self["fits_link"])
+        out_fname = self._last_fits_path
 
-        pix, header = fits.getdata(out_fname, header=True)
-        header.update(
-            {
-                # "frame_start_time": self.__last_frame_start,
-                "frame_temperature": self.get_temperature(),
-                # "binning_factor": self._binning_factors[binning],
-            }
-        )
-        image = self._save_image(image_request, pix, extras=header)
+        image_request.headers += self.get_metadata(image_request)
+        cards = list(image_request.headers) + [
+            ("FRAMETMP", self.get_temperature(), "frame temperature [C]"),
+        ]
 
-        # [ABORT POINT]
+        with fits.open(out_fname, mode="update") as hdul:
+            hdr = hdul[0].header
+            for card in cards:
+                key = card[0]
+                if key in hdr:
+                    self.log.debug(f"skip {key}: already present in {out_fname}")
+                    continue
+                hdr.append(card, end=True)
+
+        server = get_image_server(self)
+        image = Image.from_file(out_fname)
+        if server:
+            image.http(server.register(out_fname))
+
         if self.abort.is_set():
             self.readout_complete(None, CameraStatus.ABORTED)
             return None
@@ -169,20 +178,11 @@ class HenriettaCamera(CameraBase):
         return image
 
     def _expose(self, request: ImageRequest):
-        print(
-            "Expose request:",
-            request,
-            "setting type...:",
-            self.henrietta.set_exposure_type(request["type"]),
-        )
         assert self.henrietta.set_exposure_type(request["type"])
         self.__last_frame_start = datetime.datetime.now(datetime.UTC)
-        status = CameraStatus.OK
-        print("Request:", request)
-        self.henrietta.expose(request["exptime"])
+        self._last_fits_path = self.henrietta.expose(request["exptime"])
         request["exptime"] = self.henrietta.exposure_time()
-        print("Output saved to: ", os.readlink(self["fits_link"]))
-        self.expose_complete(request, status)
+        self.expose_complete(request, CameraStatus.OK)
 
     def is_exposing(self):
         return self.henrietta.is_exposing()
