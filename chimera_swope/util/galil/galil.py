@@ -22,9 +22,9 @@ class Galil(object):
     max_error_rad: float = 0.12 / 1000  # radians (0.12 mrad)
     max_error_mm: float = max_error_rad * ring_length / (2 * pi)  # mm
     encoder_ratio: float = -25.4  # aux to main encoder ratio
-    aux_counts_per_mm: float = 100000  # aux encoder counts per mm
-    soft_limits: Tuple[int, int] = (4000000, 292000000)  # aux encoder counts # 3875069/3880188/3918323, 294349046/295437003/294409804
-    zero_deg_position: float = 622.58157  # mm - measured by eye
+    aux_counts_per_mm: float = 100_000  # aux encoder counts per mm
+    soft_limits: Tuple[int, int] = (4000000, 290000000)  # aux encoder counts # 3875069/3880188/3918323, 294349046/295437003/294409804
+    zero_deg_position: float = 747.27256  # mm - measured by eye
 
     def __init__(self, ip_address: str, port: int = 23, auto_connect: bool = True) -> None:
         self.ip_address = ip_address
@@ -231,7 +231,7 @@ class Galil(object):
         fp.close()
         return True
 
-    def move_to_position(self, position: float) -> bool:
+    def move_to_position(self, position: float, high_precision: bool = True) -> bool:
         """
         Move the motor to the specified position in mm on the aux encoder.
         Args:
@@ -254,7 +254,8 @@ class Galil(object):
                 self.move_absolute_distance(int(distance_main))
             else:
                 # Move the motor - jog if distance is too short to be accurate or on the last try
-                self.jog_distance_aux(math.copysign(self.jog_speed, distance_main), int(distance_aux))
+                if high_precision:
+                    self.jog_distance_aux(math.copysign(self.jog_speed, distance_main), int(distance_aux))
             position_error = abs(self.get_position_aux() / self.aux_counts_per_mm - position)
             print(
                 f"{position}, {n_tries}, {position_error}, {position_error * self.aux_counts_per_mm / self.encoder_ratio}, {distance_aux}, {distance_main}, {time.time() - t0:.2f},{position_error <= self.max_error_mm}"
@@ -290,14 +291,14 @@ class Galil(object):
         angle = (position - self.zero_deg_position) * 360.0 / self.ring_length
         return angle
 
-    def move_to_angle(self, angle: float) -> bool:
+    def move_to_angle(self, angle: float, high_precision: bool = True) -> bool:
         """
         Move the motor to the specified angle in degrees.
         Args:
             angle (float): The target angle in degrees.
         """
         position = self.angle_to_position(angle)
-        return self.move_to_position(position)
+        return self.move_to_position(position, high_precision)
 
     def move_to_angle_with_limit(self, angle: float, limit: float = 180.0) -> bool:
         """
@@ -324,29 +325,53 @@ class Galil(object):
             time.sleep(1)
 
     def _test_torque(self):
-        for i in range(-8, 8):
-            angle = i * 22.5
-            success = self.move_to_angle(angle)
-            if not success:
-                print(f"Failed to move to angle: {angle}")
+        fp = open(
+            f"torque_test_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.txt",
+            "w",
+        )
+        fp.write("timestamp, direction, aux_position, main_position, angle, torque\n")
+        margin = 100_000
+        low = self.soft_limits[0] + margin
+        high = self.soft_limits[1] - margin
+        self.move_to_angle(self.position_to_angle(low / self.aux_counts_per_mm), high_precision=False)
+        # encoder_ratio is negative: negative main velocity -> increasing aux (CCW)
+        for direction, velocity, reached in (
+            ("ccw", -self.speed, lambda p: p >= high),
+            ("cw", self.speed, lambda p: p <= low),
+        ):
+            if reached(self.get_position_aux()):
                 continue
-            torque = self.get_torque()
-            print(f"Angle: {angle}, Torque: {torque}")
+            self.jog(velocity)
+            while not reached(pos := self.get_position_aux()):
+                torque = self.get_torque()
+                main = self.get_position_main()
+                angle = self.position_to_angle(pos / self.aux_counts_per_mm)
+                ts = datetime.now().isoformat()
+                line = f"{ts}, {direction}, {pos}, {main}, {angle:.4f}, {torque}"
+                print(line)
+                fp.write(line + "\n")
+                fp.flush()
+            self.stop()
+            while self.is_moving():
+                pass
+            self.motor_off()
+        fp.close()
+        return True
 
 
     def _test_precision(self):
         import numpy as np
 
-        test_angles = [0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180, -22.5, -45, -67.5]
-        test_angles = list(range(-20, 0)) + list(range(0, 20))
-        angle_range = -5, 5
-        angle_step = 0.007 * 2  # 0.12 mrad x 2 (in degrees)
-        test_angles = np.arange(angle_range[0], angle_range[1], angle_step).tolist()
+        test_angles = [0, 22.5, 45, 67.5, 90, 112.5, 135, -22.5, -45, -67.5, -90, -112.5, -135]
+        # test_angles = list(range(-20, 0)) + list(range(0, 20))
+        # angle_range = -5, 5
+        # angle_step = 0.007 * 2  # 0.12 mrad x 2 (in degrees)
+        # test_angles = np.arange(angle_range[0], angle_range[1], angle_step).tolist()
 
-        min_angle = self.position_to_angle(self.soft_limits[0] / self.aux_counts_per_mm) + 1
-        max_angle = self.position_to_angle(self.soft_limits[1] / self.aux_counts_per_mm) - 1
-        test_angles = np.random.random(1000) * (max_angle - min_angle) + min_angle
-        test_angles = test_angles.tolist()
+        # min_angle = self.position_to_angle(self.soft_limits[0] / self.aux_counts_per_mm) + 1
+        # max_angle = self.position_to_angle(self.soft_limits[1] / self.aux_counts_per_mm) - 1
+        # test_angles = np.random.random(1000) * (max_angle - min_angle) + min_angle
+        # test_angles = test_angles.tolist()
         for angle in test_angles:
             print(f"Moving to angle: {angle}")
             success = self.move_to_angle(angle)
