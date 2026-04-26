@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from henrietta.ln2fill.config import load_config
+from chimera_swope.util.henrietta.ln2fill.config import load_config
 
 
 def _write(tmp_path: Path, body: str) -> Path:

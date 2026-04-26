@@ -6,15 +6,16 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from henrietta.ln2fill import (
+from nicegui import ui
+
+from chimera_swope.util.henrietta.ln2fill import (
     FillConfig,
     FillController,
     FillEvent,
     FillState,
     load_config,
 )
-from henrietta.ln2fill.config import default_config_path
-from nicegui import ui
+from chimera_swope.util.henrietta.ln2fill.config import default_config_path
 
 log = logging.getLogger(__name__)
 

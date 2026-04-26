@@ -3,7 +3,7 @@ from __future__ import annotations
 import socket
 from typing import Protocol
 
-from henrietta.ln2fill.config import GalilConfig
+from .config import GalilConfig
 
 
 class Sensor(Protocol):
@@ -24,7 +24,7 @@ class GalilOverflowSensor:
         self._cfg = cfg
         self._socket: socket.socket | None = None
 
-    def __enter__(self) -> "GalilOverflowSensor":
+    def __enter__(self) -> GalilOverflowSensor:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(5.0)
         s.connect((self._cfg.host, self._cfg.port))

@@ -1,6 +1,6 @@
 from time import time
 
-from swope.tcs.swope_tcs import SwopeTCS
+from chimera_swope.util.swope.tcs.swope_tcs import SwopeTCS
 
 
 class SwopeBase:
@@ -16,7 +16,7 @@ class SwopeBase:
     @property
     def status(self, force=False):
         return self.get_status(force=force)
-    
+
     def get_status(self, force=False):
         if (
             not force

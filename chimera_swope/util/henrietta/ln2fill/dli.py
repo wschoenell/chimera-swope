@@ -5,7 +5,7 @@ from typing import Protocol
 import requests
 from requests.auth import HTTPDigestAuth
 
-from henrietta.ln2fill.config import DLIConfig
+from .config import DLIConfig
 
 
 class OutletControl(Protocol):

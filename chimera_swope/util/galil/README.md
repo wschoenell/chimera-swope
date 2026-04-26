@@ -1,35 +1,16 @@
-Development installation using uv
-=================================
+Galil DMC motion-controller client
+==================================
 
-- Clone the repository
-
-    ```console
-    git clone git@github.com:carnegie-observatories/galil.git
-    ```
-
-- Create a virtual environment
-
-    ```console
-    cd galil
-    uv venv
-
-- Activate the virtual environment
-
-    ```console
-    source .venv/bin/activate
-    ```
-
-- Install the library
-
-    ```console
-    uv sync
-    ```
+Originally a standalone repo (`carnegie-observatories/galil`), merged into
+chimera-swope as `chimera_swope.util.galil` on 2026-04-26. Pre-merge
+history is preserved — `git log --follow chimera_swope/util/galil/galil.py`
+shows the original commits.
 
 Example usage
-============
+-------------
 
 ```python
-from galil.galil import Galil
+from chimera_swope.util.galil.galil import Galil
 g = Galil("10.8.80.120")
 g.move_to_angle(0)
 ```

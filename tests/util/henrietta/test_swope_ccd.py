@@ -1,6 +1,6 @@
 import pytest
 
-from henrietta.swope_ccd import SwopeCCD
+from chimera_swope.util.henrietta.swope_ccd import SwopeCCD
 
 
 @pytest.fixture

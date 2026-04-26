@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from henrietta.ln2fill.config import (
+from chimera_swope.util.henrietta.ln2fill.config import (
     DLIConfig,
     FillConfig,
     FillParams,
@@ -14,8 +14,12 @@ from henrietta.ln2fill.config import (
     LogConfig,
     TelegramConfig,
 )
-from henrietta.ln2fill.controller import FillController, FillEvent, FillState
-from henrietta.ln2fill.fill_log import FillLog
+from chimera_swope.util.henrietta.ln2fill.controller import (
+    FillController,
+    FillEvent,
+    FillState,
+)
+from chimera_swope.util.henrietta.ln2fill.fill_log import FillLog
 
 
 def _make_cfg(tmp_path: Path, *, poll=0.01, max_duration=60) -> FillConfig:

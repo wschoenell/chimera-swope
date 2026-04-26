@@ -40,9 +40,15 @@ venv.bak/
 # Testing
 .pytest_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
 .tox/
+.nox/
 .hypothesis/
+.cache
+nosetests.xml
+*.cover
 
 # Ruff
 .ruff_cache/
@@ -51,3 +57,12 @@ htmlcov/
 .DS_Store
 Thumbs.db
 .history/
+
+# Simulator runtime working dirs (created when SwopeTCS simulator runs)
+simulator/swope/SwopeTCS/
+simulator/swope/SwopeTCS1/
+simulator/swope/SwopeTCS2/
+
+# PyInstaller scratch
+*.manifest
+*.spec

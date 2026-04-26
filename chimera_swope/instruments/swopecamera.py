@@ -8,9 +8,9 @@ from chimera.controllers.imageserver.imagerequest import ImageRequest
 from chimera.instruments.camera import CameraBase
 from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraStatus, ReadoutMode
-from henrietta.swope_ccd import SwopeCCD
 
 from chimera_swope.instruments.util import concatenate_quad_arrays
+from chimera_swope.util.henrietta.swope_ccd import SwopeCCD
 
 
 class SwopeCamera(CameraBase, FilterWheelBase):

@@ -1,6 +1,6 @@
 import pytest
 
-from henrietta.henrietta import Henrietta
+from chimera_swope.util.henrietta.henrietta import Henrietta
 
 
 @pytest.fixture
