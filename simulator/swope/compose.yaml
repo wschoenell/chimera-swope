@@ -1,0 +1,9 @@
+services:
+  tcs:
+    image: tcs:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "10000:10000"
+      - "50000:50000"
