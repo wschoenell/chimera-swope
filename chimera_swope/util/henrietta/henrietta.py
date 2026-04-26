@@ -73,6 +73,21 @@ class Henrietta:
         ret["moving"] = ret["moving"] == "1"  # Convert moving to boolean
         return ret
 
+    def get_wheel_names(self, wheel: str) -> list[str]:
+        """Return the list of available position names for a wheel.
+
+        Names are read from the Henrietta GUI, so they reflect whatever the
+        Xcode app is currently configured with (XML setup files for the Galil
+        wheels, the XIB for the slide). Names may contain whitespace.
+        """
+        if wheel == "moving" or wheel not in self.wheels:
+            valid = [w for w in self.wheels if w != "moving"]
+            raise ValueError(f"Invalid wheel: {wheel}. Valid wheels are: {valid}")
+        response = self._send_recv(f"wheel_names {wheel}\n".encode()).decode().strip()
+        if response.startswith("-E"):
+            raise RuntimeError(f"Failed to get names for {wheel}: {response}")
+        return response.split(",")
+
     def move_wheel(self, wheel: str, position: int):
         if wheel not in self.wheels:
             raise ValueError(f"Invalid wheel: {wheel}. Valid wheels are: {self.wheels}")
