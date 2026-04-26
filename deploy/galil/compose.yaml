@@ -1,0 +1,12 @@
+services:
+  galil-gui:
+    platform: linux/x86_64
+    build: .
+    privileged: true
+    ports:
+      - "2222:22"
+    environment:
+      - DISPLAY=host.docker.internal:0
+      - LIBGL_ALWAYS_INDIRECT=1
+    # volumes:
+      # - /tmp/.X11-unix:/tmp/.X11-unix

@@ -1,0 +1,5 @@
+FROM ubuntu:22.04
+RUN apt-get update && apt-get install -y wget
+RUN wget https://www.galil.com/sw/pub/apt/all/galil-release_1_all.deb && apt-get install ./galil-release_1_all.deb && rm ./galil-release_1_all.deb
+RUN apt-get update && apt-get install -y gclib gcapsd gdk
+ENTRYPOINT [ "gdk" ]

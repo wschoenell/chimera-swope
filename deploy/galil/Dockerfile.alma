@@ -1,0 +1,15 @@
+FROM almalinux:latest
+RUN dnf install -y libglvnd-glx fontconfig freetype alsa-lib mesa-dri-drivers dbus-tools openssh-server xorg-x11-xauth libxcb* # dependencies
+RUN dnf install -y https://www.galil.com/sw/pub/yum/noarch/galil-release-1-1.noarch.rpm
+RUN dnf install -y gclib gcapsd gdk
+
+RUN ssh-keygen -q -N "" -t dsa -f /etc/ssh/ssh_host_dsa_key
+RUN ssh-keygen -q -N "" -t rsa -b 4096 -f /etc/ssh/ssh_host_rsa_key
+RUN ssh-keygen -q -N "" -t ecdsa -f /etc/ssh/ssh_host_ecdsa_key
+RUN ssh-keygen -q -N "" -t ed25519 -f /etc/ssh/ssh_host_ed25519_key
+
+RUN echo "root:pwd" | chpasswd
+
+RUN dbus-uuidgen > /etc/machine-id
+
+ENTRYPOINT [ "/usr/sbin/sshd", "-d" ]
