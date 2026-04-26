@@ -1,24 +1,23 @@
-from math import pi
 import logging
 import math
 import socket
-from datetime import datetime
 import time
-from typing import Tuple
+from datetime import datetime
+from math import pi
 
 log = logging.getLogger(__name__)
 
 
-class Galil(object):
+class Galil:
     ip_address: str
     port: int
     axis: str = "A"
     brushless_init_voltage: int = 3
-    acceleration: int = int(256000)
-    deceleration: int = int(256000)
-    limit_deceleration: int = int(9999999999)
-    speed: int = int(125000)
-    jog_speed: int = int(20)
+    acceleration: int = 256000
+    deceleration: int = 256000
+    limit_deceleration: int = 9999999999
+    speed: int = 125000
+    jog_speed: int = 20
     min_abs_move_main: int = 370  # main encoder counts
     # encoder calibration
     ring_length: float = 2992.36701058  # mm
@@ -26,10 +25,15 @@ class Galil(object):
     max_error_mm: float = max_error_rad * ring_length / (2 * pi)  # mm
     encoder_ratio: float = -25.4  # aux to main encoder ratio
     aux_counts_per_mm: float = 100_000  # aux encoder counts per mm
-    soft_limits: Tuple[int, int] = (4000000, 290000000)  # aux encoder counts # 3875069/3880188/3918323, 294349046/295437003/294409804
+    soft_limits: tuple[int, int] = (
+        4000000,
+        290000000,
+    )  # aux encoder counts # 3875069/3880188/3918323, 294349046/295437003/294409804
     zero_deg_position: float = 747.27256  # mm - measured during commissioning
 
-    def __init__(self, ip_address: str, port: int = 23, auto_connect: bool = True) -> None:
+    def __init__(
+        self, ip_address: str, port: int = 23, auto_connect: bool = True
+    ) -> None:
         self.ip_address = ip_address
         self.port = port
         self._socket = None
@@ -80,7 +84,12 @@ class Galil(object):
             raise Exception("Not connected to Galil controller")
         try:
             output = self._send_recv(command)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as e:
+        except (
+            BrokenPipeError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+            OSError,
+        ) as e:
             log.warning("Galil connection lost (%s); reconnecting and retrying once", e)
             self._close_socket()
             self.connect()
@@ -94,7 +103,9 @@ class Galil(object):
 
     def brushless_zero_init(self) -> bool:
         if not self._brushless_zero_initialized:
-            self._brushless_zero_initialized = self.send_command_check(f"BZ{self.axis}={self.brushless_init_voltage}")
+            self._brushless_zero_initialized = self.send_command_check(
+                f"BZ{self.axis}={self.brushless_init_voltage}"
+            )
         return self._brushless_zero_initialized
 
     def get_error(self) -> bool:
@@ -170,22 +181,21 @@ class Galil(object):
                 return int(ret)
             time.sleep(0.1)
         raise Exception(f"Error getting position: {ret}")
-    
+
     def get_position_angular(self) -> float:
         return self.position_to_angle(self.get_position_aux() / self.aux_counts_per_mm)
-    
+
     def get_torque(self) -> float:
         ret = self.send_command("TT").split("\r")[0].strip()
         if ":" in ret:
             raise Exception(f"Error getting torque: {ret}")
         return float(ret)
-    
+
     def get_analog(self, input: int) -> float:
         ret = self.send_command(f"MG @AN[{input}]").split("\r")[0].strip()
         if ":" in ret:
             raise Exception(f"Error getting analog input {input}: {ret}")
         return float(ret)
-
 
     def check_limits(self) -> bool:
         pos = self.get_position_aux()
@@ -213,8 +223,10 @@ class Galil(object):
         start_pos = self.get_position_aux()
         self.set_position(0)
         self.jog(velocity)
-        print(f"Starting aux position: {start_pos}, Target distance: {distance}, Velocity: {velocity}")
-        while abs((x := (self.get_position_aux() - start_pos))) < abs(distance):
+        print(
+            f"Starting aux position: {start_pos}, Target distance: {distance}, Velocity: {velocity}"
+        )
+        while abs(x := (self.get_position_aux() - start_pos)) < abs(distance):
             print(
                 f"Diff: {x}, Aux Position: {self.get_position_aux()}, Main position: {self.get_position_main()}, Target: {distance}, Torque: {self.get_torque()}"
             )
@@ -227,7 +239,7 @@ class Galil(object):
         print(f"Time taken to jog distance: {time.time() - t0:.2f} seconds")
         ret = self.stop()
         time.sleep(1)
-        return ret & self.motor_off() 
+        return ret & self.motor_off()
 
     def stop(self) -> bool:
         return self.send_command_check(f"ST{self.axis}")
@@ -268,7 +280,7 @@ class Galil(object):
             self.stop()
             self.motor_off()
             return False
-        
+
         # move
         t0 = time.time()
         n_tries = 5
@@ -288,8 +300,12 @@ class Galil(object):
             else:
                 # Move the motor - jog if distance is too short to be accurate or on the last try
                 if high_precision:
-                    self.jog_distance_aux(math.copysign(self.jog_speed, distance_main), int(distance_aux))
-            position_error = abs(self.get_position_aux() / self.aux_counts_per_mm - position)
+                    self.jog_distance_aux(
+                        math.copysign(self.jog_speed, distance_main), int(distance_aux)
+                    )
+            position_error = abs(
+                self.get_position_aux() / self.aux_counts_per_mm - position
+            )
             print(
                 f"{position}, {n_tries}, {position_error}, {position_error * self.aux_counts_per_mm / self.encoder_ratio}, {distance_aux}, {distance_main}, {time.time() - t0:.2f},{position_error <= self.max_error_mm}"
             )
@@ -308,9 +324,13 @@ class Galil(object):
         """
         position = self.zero_deg_position + self.ring_length * angle / 360.0
         if abs(position) > self.soft_limits[1] / self.aux_counts_per_mm:
-            raise Exception(f"Distance {position} exceeds soft limit {self.soft_limits[1] / self.aux_counts_per_mm}.")
+            raise Exception(
+                f"Distance {position} exceeds soft limit {self.soft_limits[1] / self.aux_counts_per_mm}."
+            )
         if abs(position) < self.soft_limits[0] / self.aux_counts_per_mm:
-            raise Exception(f"Distance {position} is below soft limit {self.soft_limits[0] / self.aux_counts_per_mm}.")
+            raise Exception(
+                f"Distance {position} is below soft limit {self.soft_limits[0] / self.aux_counts_per_mm}."
+            )
         return position
 
     def position_to_angle(self, position: float) -> float:
@@ -354,7 +374,9 @@ class Galil(object):
                 print(f"Failed to move to angle: {angle}")
             else:
                 elapsed_time = time.time() - t0
-                print(f"Time taken to move to angle {angle}: {elapsed_time:.2f} seconds")
+                print(
+                    f"Time taken to move to angle {angle}: {elapsed_time:.2f} seconds"
+                )
             time.sleep(1)
 
     def _test_torque(self):
@@ -366,7 +388,9 @@ class Galil(object):
         margin = 100_000
         low = self.soft_limits[0] + margin
         high = self.soft_limits[1] - margin
-        self.move_to_angle(self.position_to_angle(low / self.aux_counts_per_mm), high_precision=False)
+        self.move_to_angle(
+            self.position_to_angle(low / self.aux_counts_per_mm), high_precision=False
+        )
         # encoder_ratio is negative: negative main velocity -> increasing aux (CCW)
         for direction, velocity, reached in (
             ("ccw", -self.speed, lambda p: p >= high),
@@ -391,11 +415,22 @@ class Galil(object):
         fp.close()
         return True
 
-
     def _test_precision(self):
-        import numpy as np
-
-        test_angles = [0, 22.5, 45, 67.5, 90, 112.5, 135, -22.5, -45, -67.5, -90, -112.5, -135]
+        test_angles = [
+            0,
+            22.5,
+            45,
+            67.5,
+            90,
+            112.5,
+            135,
+            -22.5,
+            -45,
+            -67.5,
+            -90,
+            -112.5,
+            -135,
+        ]
         # test_angles = list(range(-20, 0)) + list(range(0, 20))
         # angle_range = -5, 5
         # angle_step = 0.007 * 2  # 0.12 mrad x 2 (in degrees)
@@ -416,5 +451,5 @@ class Galil(object):
             error_mm = abs(actual_position_mm - expected_position_mm)
             error_rad = (error_mm * 2 * pi) / self.ring_length
             print(
-                f"Angle: {angle} degrees, Expected Position: {expected_position_mm:.4f} mm, Actual Position: {actual_position_mm:.4f} mm, Error: {error_mm:.4f} mm ({error_rad*1000:.4f} mrad)"
+                f"Angle: {angle} degrees, Expected Position: {expected_position_mm:.4f} mm, Actual Position: {actual_position_mm:.4f} mm, Error: {error_mm:.4f} mm ({error_rad * 1000:.4f} mrad)"
             )
