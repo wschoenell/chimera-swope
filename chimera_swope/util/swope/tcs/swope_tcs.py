@@ -1,7 +1,10 @@
 import socket
 import json
 import enum
+import logging
 import time
+
+log = logging.getLogger(__name__)
 
 
 class SwopeDomeShutter(enum.Enum):
@@ -32,16 +35,37 @@ class SwopeSlewCoarse:
 class SwopeTCS:
 
     def __init__(self, host: str = "localhost") -> None:
-        self._connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._connection.connect((host, 50000))
+        self._host = host
+        self._connection: socket.socket | None = None
+        self._connect()
         self._last_status_time = 0
         self._status = {}
 
-    def send_command(self, cmd):
-        print(f"Sending command: {cmd}")
+    def _connect(self) -> None:
+        self._connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._connection.connect((self._host, 50000))
+
+    def _close(self) -> None:
+        if self._connection is not None:
+            try:
+                self._connection.close()
+            except OSError:
+                pass
+            self._connection = None
+
+    def _send_recv(self, cmd) -> dict:
         self._connection.send(json.dumps(cmd).encode())
         time.sleep(0.1)  # give the server some time to process
-        ret = json.loads(self._connection.recv(64 * 1024))  # 64kB buffer (max size of a TCP packet)
+        return json.loads(self._connection.recv(64 * 1024))  # 64kB buffer (max size of a TCP packet)
+
+    def send_command(self, cmd):
+        try:
+            ret = self._send_recv(cmd)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as e:
+            log.warning("TCS connection lost (%s); reconnecting and retrying once", e)
+            self._close()
+            self._connect()
+            ret = self._send_recv(cmd)
         status = ret.pop("ok", True)
         if not status:
             raise Exception(f"Command failed: {cmd} -> {json.dumps(ret)}")
@@ -79,7 +103,7 @@ class SwopeTCS:
                 self._status = self.send_command(cmd)  # sometimes status command returns incomplete data, so retry
                 break
             except Exception as e:
-                print(f"Failed to get status: {e}")
+                log.warning("Failed to get status: %s", e)
                 n_retries -= 1
         self._last_status_time = time.time()
         return self._status
