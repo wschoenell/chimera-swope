@@ -1,0 +1,27 @@
+# Example LN2 top-off config for henrietta.ln2fill.
+# Copy to ~/.ln2fill/config.toml and fill in secrets. Do NOT commit the copy.
+
+[dli]
+host = "10.8.80.115"
+username = "admin"
+password = "CHANGE_ME"
+outlet = 6                     # outlet number that drives the LN2 valve
+
+[galil]
+host = "10.8.80.111"
+port = 23
+analog_input = 1               # analog port wired to the overflow sensor
+overflow_threshold_volts = 2.5 # reading below this V => dewar is overflowing
+poll_interval_seconds = 2.0
+
+[fill]
+max_duration_seconds = 900     # hard cap: 15 min
+dry_run = false                # true = never toggle the outlet (for testing)
+
+[telegram]
+bot_token = "CHANGE_ME"
+chat_id = "CHANGE_ME"
+enabled = false
+
+[log]
+path = "~/.ln2fill/history.json"
