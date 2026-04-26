@@ -1,9 +1,12 @@
 from math import pi
+import logging
 import math
 import socket
 from datetime import datetime
 import time
 from typing import Tuple
+
+log = logging.getLogger(__name__)
 
 
 class Galil(object):
@@ -45,6 +48,15 @@ class Galil(object):
     def reset(self) -> bool:
         return self.send_command_check("RS")
 
+    def _close_socket(self) -> None:
+        if self._socket is not None:
+            try:
+                self._socket.close()
+            except OSError:
+                pass
+        self._socket = None
+        self.connected = False
+
     def close(self):
         if self._socket:
             try:
@@ -52,21 +64,27 @@ class Galil(object):
             except Exception:
                 pass
             # self.reset()
-            self._socket.close()
-            self._socket = None
-            self.connected = False
+            self._close_socket()
 
-    def send_command(self, command: str) -> str:
-        if not self.connected and not self.connect():
-            raise Exception("Not connected to Galil controller")
+    def _send_recv(self, command: str) -> str:
         # flush any existing data
         try:
             self._socket.recv(1024, socket.MSG_DONTWAIT)
         except BlockingIOError:
             pass
-        #
         self._socket.send(command.encode("utf-8") + b"\r")
-        output = self._socket.recv(1024).decode("utf-8")
+        return self._socket.recv(1024).decode("utf-8")
+
+    def send_command(self, command: str) -> str:
+        if not self.connected and not self.connect():
+            raise Exception("Not connected to Galil controller")
+        try:
+            output = self._send_recv(command)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as e:
+            log.warning("Galil connection lost (%s); reconnecting and retrying once", e)
+            self._close_socket()
+            self.connect()
+            output = self._send_recv(command)
         if output.startswith("?"):
             raise Exception(f"Error command '{command}': {output.strip()}")
         return output
