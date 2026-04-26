@@ -1,7 +1,7 @@
-import socket
-import json
 import enum
+import json
 import logging
+import socket
 import time
 
 log = logging.getLogger(__name__)
@@ -33,7 +33,6 @@ class SwopeSlewCoarse:
 
 
 class SwopeTCS:
-
     def __init__(self, host: str = "localhost") -> None:
         self._host = host
         self._connection: socket.socket | None = None
@@ -56,12 +55,19 @@ class SwopeTCS:
     def _send_recv(self, cmd) -> dict:
         self._connection.send(json.dumps(cmd).encode())
         time.sleep(0.1)  # give the server some time to process
-        return json.loads(self._connection.recv(64 * 1024))  # 64kB buffer (max size of a TCP packet)
+        return json.loads(
+            self._connection.recv(64 * 1024)
+        )  # 64kB buffer (max size of a TCP packet)
 
     def send_command(self, cmd):
         try:
             ret = self._send_recv(cmd)
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as e:
+        except (
+            BrokenPipeError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+            OSError,
+        ) as e:
             log.warning("TCS connection lost (%s); reconnecting and retrying once", e)
             self._close()
             self._connect()
@@ -72,7 +78,12 @@ class SwopeTCS:
         return ret if len(ret) > 0 else True
 
     def set_nextobj(
-        self, ra: float, dec: float, equinox: float = 2000, objname: str | None = None, dome_az: float | None = None
+        self,
+        ra: float,
+        dec: float,
+        equinox: float = 2000,
+        objname: str | None = None,
+        dome_az: float | None = None,
     ) -> bool:
         """Set the coordinates of a new target"""
         cmd = {"Command": "NEXTOBJ", "RA": ra, "Dec": dec, "Equinox": equinox}
@@ -94,13 +105,17 @@ class SwopeTCS:
 
     def get_status(self, force_update: bool = False) -> dict:
         """Responds with system variables."""
-        if not force_update and (time.time() - self._last_status_time) < 1:  # limit to 1 request per second
+        if (
+            not force_update and (time.time() - self._last_status_time) < 1
+        ):  # limit to 1 request per second
             return self._status
         cmd = {"Command": "STATUS"}
         n_retries = 3
         while n_retries > 0:
             try:
-                self._status = self.send_command(cmd)  # sometimes status command returns incomplete data, so retry
+                self._status = self.send_command(
+                    cmd
+                )  # sometimes status command returns incomplete data, so retry
                 break
             except Exception as e:
                 log.warning("Failed to get status: %s", e)
@@ -122,7 +137,11 @@ class SwopeTCS:
         cmd1 = {"Command": "TRACKRATE", "RA": rate_ra}
         cmd2 = {"Command": "TRACKRATE", "DEC": rate_dec}
         cmd3 = {"Command": "TRACKRATE", "BASERATE": base_rate}
-        return self.send_command(cmd1) and self.send_command(cmd2) and self.send_command(cmd3)
+        return (
+            self.send_command(cmd1)
+            and self.send_command(cmd2)
+            and self.send_command(cmd3)
+        )
 
     def set_cset(self) -> bool:
         """Performs the Cset command."""
@@ -184,14 +203,22 @@ class SwopeTCS:
         cmd = {
             "Command": "SHUTTER",
             "SET": (
-                "OPEN" if shutter == SwopeDomeShutter.OPEN else "CLOSE" if shutter == SwopeDomeShutter.CLOSE else "STOP"
+                "OPEN"
+                if shutter == SwopeDomeShutter.OPEN
+                else "CLOSE"
+                if shutter == SwopeDomeShutter.CLOSE
+                else "STOP"
             ),
         }
         return self.send_command(cmd)
 
     def get_dome_shutter(self) -> SwopeDomeShutter:
         """Reports dome shutter status."""
-        return SwopeDomeShutter.OPEN if self.get_status()["Dome_shutter_is_open"] else SwopeDomeShutter.CLOSE
+        return (
+            SwopeDomeShutter.OPEN
+            if self.get_status()["Dome_shutter_is_open"]
+            else SwopeDomeShutter.CLOSE
+        )
 
     def is_dome_in_sync(self) -> bool:
         """Reports if dome is in sync with telescope."""
@@ -200,7 +227,7 @@ class SwopeTCS:
     def is_dome_moving(self) -> bool:
         """Reports if dome is moving."""
         return self.get_status()["Dome_is_slewing"]
-    
+
     def is_focuser_moving(self) -> bool:
         """Reports if focuser is moving."""
         return self.get_status()["FocusMoving"]
@@ -258,7 +285,11 @@ class SwopeTCS:
             "SET": (
                 pos
                 if isinstance(pos, int)
-                else "AUTO" if pos == SwopeFocuser.AUTO else "MANUAL" if pos == SwopeFocuser.MANUAL else "STOP"
+                else "AUTO"
+                if pos == SwopeFocuser.AUTO
+                else "MANUAL"
+                if pos == SwopeFocuser.MANUAL
+                else "STOP"
             ),
         }
         return self.send_command(cmd)
