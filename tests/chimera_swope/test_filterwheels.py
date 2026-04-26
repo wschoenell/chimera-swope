@@ -5,19 +5,21 @@ from chimera.core.proxy import Proxy
 class TestFilterWheels:
     """Test suite for Henrietta filter wheel functionality."""
 
-    # Configuration for different wheel types
+    # Expected names mirror the Henrietta Xcode GUI (Resources/SetupFiles/wheel*.xml
+    # and the slide popup in CameraController.xib). The chimera wheels now auto-load
+    # these from the GUI on startup, so they must stay in sync with that source.
     WHEEL_CONFIGS = {
         "slit_wheel": {
             "proxy_path": "127.0.0.1:6379/HenriettaSlitWheel/slit_wheel",
             "filters": [
-                "calibration",
-                "10",
-                "20",
-                "10+wings",
-                "20+wings",
-                "15+wings",
-                "focusing",
-                "none",
+                '2"',
+                '10"',
+                '20"',
+                '10"+wings',
+                '20"+wings',
+                '15"+wings',
+                '1" Pinholes',
+                "Full Field",
             ],
         },
         "grism_wheel": {
@@ -26,11 +28,11 @@ class TestFilterWheels:
         },
         "diffuser_wheel": {
             "proxy_path": "127.0.0.1:6379/HenriettaDiffuserWheel/diffuser_wheel",
-            "filters": ["R-J+eng", "R-J+cil", "J-K+eng", "J-K+cil", "open"],
+            "filters": ["J-K+eng", "J-K+cyl", "Open", "R-J+cyl", "R-J+eng"],
         },
         "filter_wheel": {
             "proxy_path": "127.0.0.1:6379/HenriettaFilterWheel/filter_wheel",
-            "filters": ["R-J", "open", "Y-H", "J-K", "closed"],
+            "filters": ["R-J", "950nm", "Y-H", "J-K", "1000nm"],
         },
         "slide_wheel": {
             "proxy_path": "127.0.0.1:6379/HenriettaSlideWheel/slide_wheel",
@@ -74,10 +76,7 @@ class TestFilterWheels:
         """Test that setting an invalid filter raises an appropriate error."""
         with pytest.raises(Exception) as exc_info:
             filter_wheel.set_filter("invalid_filter_name")
-        # Verify that the underlying error is ValueError or IndexError
-        assert "ValueError" in str(exc_info.value) or "IndexError" in str(
-            exc_info.value
-        )
+        assert "InvalidFilterPositionException" in str(exc_info.value)
 
     def test_filter_sequence(self, filter_wheel, wheel_config):
         """Test moving through a sequence of filters."""
