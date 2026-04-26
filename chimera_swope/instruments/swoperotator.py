@@ -22,7 +22,7 @@ class SwopeRotator(RotatorBase):
 
     def move_to(self, angle):
         self.move_begin()
-        self.galil.move_to_angle_with_limit(-angle)
+        self.galil.move_to_angle(-angle)
         self.move_complete()
 
     def move_by(self, offset):

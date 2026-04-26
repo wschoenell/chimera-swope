@@ -46,6 +46,8 @@ class SwopeWeatherStation(
         "update_interval": 60.0,  # seconds - how often to fetch fresh data
     }
 
+    # todo: use http://env-api.lco.cl/latest/weather?source=swope and
+
     def __init__(self):
         WeatherStationBase.__init__(self)
         self._status = None
