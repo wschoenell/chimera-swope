@@ -1,5 +1,8 @@
+import logging
 import socket
 import time
+
+log = logging.getLogger(__name__)
 
 
 class Henrietta:
@@ -18,16 +21,37 @@ class Henrietta:
 
     def close(self):
         if self.socket:
-            self.socket.close()
+            try:
+                self.socket.close()
+            except OSError:
+                pass
             self.socket = None
         self._connected = False
 
-    def get_status(self):
+    def _raw_send_recv(self, command: bytes, recv_size: int = 1024) -> bytes:
+        self.socket.sendall(command)
+        return self.socket.recv(recv_size)
+
+    def _send_recv(self, command: bytes, recv_size: int = 1024) -> bytes:
         if not self._connected:
             raise ConnectionError("Henrietta is not connected.")
-        # Send a request to get the status of the instrument
-        self.socket.sendall(b"status\n")
-        response = self.socket.recv(1024)
+        try:
+            return self._raw_send_recv(command, recv_size)
+        except (
+            BrokenPipeError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+            OSError,
+        ) as e:
+            log.warning(
+                "Henrietta connection lost (%s); reconnecting and retrying once", e
+            )
+            self.close()
+            self.open()
+            return self._raw_send_recv(command, recv_size)
+
+    def get_status(self):
+        response = self._send_recv(b"status\n")
         return response.decode().strip().split(" ")
 
     # Wheel control methods
@@ -36,13 +60,8 @@ class Henrietta:
         return self.get_status()[1] == "1"
 
     def get_wheels(self, parse_str: str | None = None):
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
         if parse_str is None:
-            # Send a request to get wheel information
-            self.socket.sendall(b"get_wheels\n")
-            response = self.socket.recv(1024)
-            response = response.decode().strip().split(",")
+            response = self._send_recv(b"get_wheels\n").decode().strip().split(",")
         else:
             # Parse the provided string
             response = parse_str.strip().split(",")
@@ -55,14 +74,11 @@ class Henrietta:
         return ret
 
     def move_wheel(self, wheel: str, position: int):
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
         if wheel not in self.wheels:
             raise ValueError(f"Invalid wheel: {wheel}. Valid wheels are: {self.wheels}")
         # Send a command to set the wheel position
         command = f"move_{wheel} {position}\n".encode()
-        self.socket.sendall(command)
-        self.socket.recv(1024)
+        self._send_recv(command)
         t = time.time()
         while self.is_moving:  # Wait until the wheel stops moving
             if time.time() - t > self.move_timeout:
@@ -93,32 +109,23 @@ class Henrietta:
         return self.get_status()[0] == "1"
 
     def exposure_time(self, seconds: float | None = None) -> float:
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
         # Send a command to set the exposure time
         if seconds is None:
             command = b"exptime\n"
         else:
             command = f"exptime {seconds}\n".encode()
-        self.socket.sendall(command)
-        response = self.socket.recv(1024)
+        response = self._send_recv(command)
         return float(response.decode().strip())
 
     def start_exposure(self) -> str:
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
-        self.socket.sendall(b"start\n")
-        response = self.socket.recv(1024).decode().strip()
+        response = self._send_recv(b"start\n").decode().strip()
         if response.startswith("-E"):
             raise RuntimeError(f"Failed to start exposure: {response}")
         return response
 
     def set_object_name(self, object_name: str) -> bool:
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
         # Send a command to start the exposure
-        self.socket.sendall(f"object {object_name}\n".encode())
-        response = self.socket.recv(1024)
+        response = self._send_recv(f"object {object_name}\n".encode())
         return response.decode().strip() == "ok"
 
     def expose(
@@ -153,10 +160,7 @@ class Henrietta:
             raise ValueError(
                 f"Invalid exposure type: {type}. Must be one of BIAS, DARK, FLAT, OBJECT."
             )
-        if not self._connected:
-            raise ConnectionError("Henrietta is not connected.")
         # Send a command to set the exposure type
         command = f"imagetype {type.lower()}\n".encode()
-        self.socket.sendall(command)
-        response = self.socket.recv(1024)
+        response = self._send_recv(command)
         return response.decode().strip() == type.lower()  # FIXME: fix for swope CCD
