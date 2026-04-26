@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from henrietta.ln2fill.config import TelegramConfig
+from .config import TelegramConfig
 
 log = logging.getLogger(__name__)
 

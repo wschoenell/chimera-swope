@@ -1,5 +1,6 @@
 from chimera.instruments.rotator import RotatorBase
-from galil.galil import Galil
+
+from chimera_swope.util.galil.galil import Galil
 
 
 class SwopeRotator(RotatorBase):

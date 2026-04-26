@@ -10,7 +10,8 @@ from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraFeature, CameraStatus
 from chimera.interfaces.filterwheel import InvalidFilterPositionException
 from chimera.util.image import Image
-from henrietta.henrietta import Henrietta
+
+from chimera_swope.util.henrietta.henrietta import Henrietta
 
 
 class HenriettaBase(Henrietta, ChimeraObject):

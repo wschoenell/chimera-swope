@@ -3,16 +3,18 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Callable, ContextManager, Protocol
+from typing import Protocol
 
-from henrietta.ln2fill.config import FillConfig
-from henrietta.ln2fill.dli import DLIOutlet, DryRunOutlet, OutletControl
-from henrietta.ln2fill.fill_log import FillLog, FillRecord
-from henrietta.ln2fill.galil_sensor import GalilOverflowSensor, Sensor
-from henrietta.ln2fill.telegram import TelegramNotifier
+from .config import FillConfig
+from .dli import DLIOutlet, DryRunOutlet, OutletControl
+from .fill_log import FillLog, FillRecord
+from .galil_sensor import GalilOverflowSensor, Sensor
+from .telegram import TelegramNotifier
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +43,7 @@ class FillStatus:
 
 
 class _SensorFactory(Protocol):
-    def __call__(self) -> ContextManager[Sensor]: ...
+    def __call__(self) -> AbstractContextManager[Sensor]: ...
 
 
 class _NotifierLike(Protocol):
@@ -235,7 +237,7 @@ class FillController:
 
 def _iso(ts: float) -> str:
     return (
-        datetime.fromtimestamp(ts, tz=timezone.utc)
+        datetime.fromtimestamp(ts, tz=UTC)
         .isoformat(timespec="seconds")
         .replace("+00:00", "Z")
     )

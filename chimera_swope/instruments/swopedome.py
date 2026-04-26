@@ -2,9 +2,9 @@ import time
 
 from chimera.instruments.dome import DomeBase
 from chimera.interfaces.dome import Mode
-from swope.tcs.swope_tcs import SwopeDomeShutter
 
 from chimera_swope.instruments.swopebase import SwopeBase
+from chimera_swope.util.swope.tcs.swope_tcs import SwopeDomeShutter
 
 
 class SwopeDome(DomeBase, SwopeBase):
