@@ -2,6 +2,8 @@ import pytest
 
 from chimera_swope.util.henrietta.henrietta import Henrietta
 
+pytestmark = pytest.mark.hardware
+
 
 @pytest.fixture
 def henrietta():
