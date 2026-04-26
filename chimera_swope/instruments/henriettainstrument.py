@@ -8,6 +8,7 @@ from chimera.core.chimeraobject import ChimeraObject
 from chimera.instruments.camera import CameraBase
 from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraFeature, CameraStatus
+from chimera.interfaces.filterwheel import InvalidFilterPositionException
 from chimera.util.image import Image
 from henrietta.henrietta import Henrietta
 
@@ -23,54 +24,65 @@ class HenriettaBase(Henrietta, ChimeraObject):
         self.open()
 
 
+_WHEEL_MAPPING = {
+    "HenriettaSlitWheel": ("slit", "move_slit"),
+    "HenriettaGrismWheel": ("grism", "move_grism"),
+    "HenriettaDiffuserWheel": ("diffuser", "move_diffuser"),
+    "HenriettaFilterWheel": ("filter", "move_filter"),
+    "HenriettaSlideWheel": ("slide", "move_slide"),
+}
+
+
 class HenriettaWheel(FilterWheelBase):
     __config__ = {
         "henrietta": "127.0.0.1:6379/HenriettaBase/henrietta",
-        "filters_gui": "",
+        # Optional comma-separated override; when empty the names are read
+        # from the Henrietta GUI on startup. Use comma (not whitespace) so
+        # multi-word names like '1" Pinholes' or 'Full Field' work.
+        "filters": "",
     }
 
     def __init__(self):
         FilterWheelBase.__init__(self)
+        self._filters: list[str] = []
 
     def __start__(self):
         self.henrietta: HenriettaBase = self.get_proxy(self["henrietta"])
 
-        # Map class names to their corresponding wheel names and methods
-        wheel_mapping = {
-            "HenriettaSlitWheel": {"wheel_name": "slit", "method": "move_slit"},
-            "HenriettaGrismWheel": {"wheel_name": "grism", "method": "move_grism"},
-            "HenriettaDiffuserWheel": {
-                "wheel_name": "diffuser",
-                "method": "move_diffuser",
-            },
-            "HenriettaFilterWheel": {"wheel_name": "filter", "method": "move_filter"},
-            "HenriettaSlideWheel": {"wheel_name": "slide", "method": "move_slide"},
-        }
-
         class_name = self.__class__.__name__
-        if class_name in wheel_mapping:
-            self.wheel_name = wheel_mapping[class_name]["wheel_name"]
-            self.move_method = getattr(
-                self.henrietta, wheel_mapping[class_name]["method"]
-            )
-        else:
+        if class_name not in _WHEEL_MAPPING:
             raise ValueError(f"Unknown wheel class: {class_name}")
+        self.wheel_name, method_name = _WHEEL_MAPPING[class_name]
+        self.move_method = getattr(self.henrietta, method_name)
 
-        ###
-        if self["filters_gui"] == "":
-            self["filters_gui"] = self["filters"]
+        override = (self["filters"] or "").strip()
+        if override:
+            self._filters = [f.strip() for f in override.split(",") if f.strip()]
+        else:
+            self._filters = self.henrietta.get_wheel_names(self.wheel_name)
+
         return super().__start__()
 
+    def get_filters(self):
+        return list(self._filters)
+
+    def _resolve_filter(self, name):
+        if name in self._filters:
+            return self._filters.index(name)
+        lower = [f.lower() for f in self._filters]
+        if name.lower() in lower:
+            return lower.index(name.lower())
+        raise InvalidFilterPositionException(
+            f"Unknown filter '{name}' for {self.wheel_name} wheel. "
+            f"Available: {self._filters}"
+        )
+
     def set_filter(self, filter):
-        fn = self["filters"].upper().split().index(filter.upper())
-        self.move_method(fn)
+        self.move_method(self._resolve_filter(filter))
         return True
 
     def get_filter(self):
-        wheels_data = self.henrietta.get_wheels()
-        current_wheel_value = wheels_data[self.wheel_name]
-        fn = self["filters_gui"].upper().split().index(current_wheel_value.upper())
-        return self["filters"].split()[fn]
+        return self.henrietta.get_wheels()[self.wheel_name]
 
 
 class HenriettaSlitWheel(HenriettaWheel):
@@ -178,6 +190,12 @@ class HenriettaCamera(CameraBase):
         return image
 
     def _expose(self, request: ImageRequest):
+        # set objname on the ui
+        objname = ""
+        if "object_name" in request and request["object_name"] is not None:
+            objname = request["object_name"]
+        self.henrietta.set_object_name(objname)
+
         assert self.henrietta.set_exposure_type(request["type"])
         self.__last_frame_start = datetime.datetime.now(datetime.UTC)
         self._last_fits_path = self.henrietta.expose(request["exptime"])
