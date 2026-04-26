@@ -8,6 +8,8 @@ from chimera_swope.util.swope.tcs.swope_tcs import (
     SwopeTCS,
 )
 
+pytestmark = pytest.mark.hardware
+
 
 @pytest.fixture(scope="module")
 def swope_tcs():

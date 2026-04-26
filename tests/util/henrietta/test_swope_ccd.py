@@ -2,6 +2,8 @@ import pytest
 
 from chimera_swope.util.henrietta.swope_ccd import SwopeCCD
 
+pytestmark = pytest.mark.hardware
+
 
 @pytest.fixture
 def swope_ccd():
