@@ -94,7 +94,7 @@ class _SlitWheel(Protocol):
 
 
 class _Camera(Protocol):
-    def expose(self, exptime: float, object_name: str) -> str: ...
+    def expose(self, request: Any) -> Any: ...  # ImageRequest -> tuple[str, ...]
 
 
 class _Ds9(Protocol):
@@ -394,13 +394,24 @@ class AlignmentEngine:
             signs=self.cal.sign_conventions,
             plate_scale_arcsec_per_pix=self.cal.detector.plate_scale_arcsec_per_pix,
         )
-        if not self.dry_run:
+        if self.dry_run:
+            self.on_log(
+                f'[dry_run] set_offset(ha={offs.dha_arcsec:.3f}", '
+                f'dec={offs.ddec_arcsec:.3f}")'
+            )
+            return
+        if hasattr(self.telescope, "set_offset"):
             await asyncio.to_thread(
                 self.telescope.set_offset, offs.dha_arcsec, offs.ddec_arcsec
             )
-        self.on_log(
-            f'set_offset(ha={offs.dha_arcsec:.3f}", dec={offs.ddec_arcsec:.3f}")'
-        )
+            self.on_log(
+                f'set_offset(ha={offs.dha_arcsec:.3f}", dec={offs.ddec_arcsec:.3f}")'
+            )
+        else:
+            # Chimera's standard TelescopeBase.move_offset takes ΔRA, not ΔHA.
+            dra = offs.dha_arcsec / self.cal.sign_conventions.ra_to_ha_sign
+            await asyncio.to_thread(self.telescope.move_offset, dra, offs.ddec_arcsec)
+            self.on_log(f'move_offset(ra={dra:.3f}", dec={offs.ddec_arcsec:.3f}")')
 
     async def _move_rotator(self, angle_deg: float) -> None:
         if not self.dry_run:
@@ -417,9 +428,25 @@ class AlignmentEngine:
         self.on_log(f"slit_wheel.set_filter({name!r})")
 
     async def _expose(self, object_name: str) -> str:
-        path = await asyncio.to_thread(
-            self.camera.expose, self.exptime_sec, object_name
+        from chimera.controllers.imageserver.imagerequest import ImageRequest
+
+        request = ImageRequest(
+            exptime=self.exptime_sec,
+            type="object",
+            object_name=object_name,
+            frames=1,
         )
+        result = await asyncio.to_thread(self.camera.expose, request)
+        # CameraBase.expose returns an iterable of FITS URLs/paths; take the first.
+        if not result:
+            raise AlignmentError("camera.expose returned no frames")
+        path = str(result[0])
+        # Strip an "http://..." prefix if the image server returned a URL —
+        # the orchestrator reads the on-disk file directly.
+        if path.startswith("http://") or path.startswith("https://"):
+            path = path.split("/", 3)[-1]
+            if not path.startswith("/"):
+                path = "/" + path
         self.on_log(f"camera.expose -> {path}")
         return path
 

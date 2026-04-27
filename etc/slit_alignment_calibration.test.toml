@@ -1,0 +1,40 @@
+# Test calibration for use with etc/chimera.test.config (FakeFilterWheel).
+# Slit names match the filter-list configured on the FakeFilterWheel.
+
+[detector]
+plate_scale_arcsec_per_pix = 0.435
+saturate_default           = 60000.0
+
+[center_of_rotation]
+x_c = 1024.0
+y_c = 1024.0
+
+[sign_conventions]
+rotator_sign  = +1
+ra_to_ha_sign = -1
+dx_east_sign  = +1
+dy_north_sign = +1
+
+[step6]
+use_slit_out_confirmation = true
+
+[slits.slit2]
+theta_slit_deg = 0.0
+y0_pix         = 1024.0
+m_slope        = 0.0
+x_ref_pix      = 1024.0
+half_width_pix = 2.30
+
+[slits.slit10]
+theta_slit_deg = 0.0
+y0_pix         = 1024.0
+m_slope        = 0.0
+x_ref_pix      = 1024.0
+half_width_pix = 11.50
+
+[slits.slit15]
+theta_slit_deg = 0.0
+y0_pix         = 1024.0
+m_slope        = 0.0
+x_ref_pix      = 1024.0
+half_width_pix = 17.25

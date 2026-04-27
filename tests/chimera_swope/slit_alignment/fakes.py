@@ -144,14 +144,27 @@ class FakeSlitWheel:
 
 
 class FakeCamera:
+    """Minimal stand-in matching the chimera CameraBase.expose(ImageRequest)
+    contract: returns an iterable of one FITS path."""
+
     def __init__(self, world: FakeWorld) -> None:
         self.world = world
         self.exposures: list[str] = []
 
-    def expose(self, exptime: float, object_name: str) -> str:
-        path = self.world.write_fits(name=object_name)
+    def expose(self, request: Any = None, **kwargs: Any) -> tuple[str, ...]:
+        # request may be an ImageRequest (dict-like) or None; we only need a
+        # name for the temp file.
+        try:
+            object_name = (
+                request["object_name"]
+                if request
+                else kwargs.get("object_name", "frame")
+            )
+        except Exception:
+            object_name = "frame"
+        path = self.world.write_fits(name=str(object_name))
         self.exposures.append(path)
-        return path
+        return (path,)
 
 
 class FakeDs9:
