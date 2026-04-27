@@ -437,18 +437,37 @@ class AlignmentEngine:
             frames=1,
         )
         result = await asyncio.to_thread(self.camera.expose, request)
-        # CameraBase.expose returns an iterable of FITS URLs/paths; take the first.
+        # CameraBase.expose returns an iterable of frame identifiers; each
+        # frame is typically a comma-joined "path,http_url" pair when the
+        # ImageServer is registered. Prefer the local on-disk path so we
+        # don't have to refetch over HTTP.
         if not result:
             raise AlignmentError("camera.expose returned no frames")
-        path = str(result[0])
-        # Strip an "http://..." prefix if the image server returned a URL —
-        # the orchestrator reads the on-disk file directly.
-        if path.startswith("http://") or path.startswith("https://"):
-            path = path.split("/", 3)[-1]
-            if not path.startswith("/"):
-                path = "/" + path
+        path = self._resolve_local_path(str(result[0]))
         self.on_log(f"camera.expose -> {path}")
         return path
+
+    @staticmethod
+    def _resolve_local_path(raw: str) -> str:
+        """Pick the local-filesystem entry from a chimera Image.url()
+        response. Image stores a comma-separated list of representations
+        (file path, registered HTTP URL, etc.); pick the one that exists
+        on disk."""
+        import os
+
+        candidates = [c.strip() for c in raw.split(",") if c.strip()]
+        for c in candidates:
+            if c.startswith(("http://", "https://", "file://")):
+                continue
+            if os.path.exists(c):
+                return c
+        # Fall back: any candidate that exists, even with a scheme stripped.
+        for c in candidates:
+            if c.startswith("file://") and os.path.exists(c[len("file://") :]):
+                return c[len("file://") :]
+        # Last resort: the first candidate (the centroid step will surface
+        # the FileNotFoundError).
+        return candidates[0] if candidates else raw
 
     async def _first_seed(self, *, prompt: str) -> tuple[float, float]:
         seeds = await asyncio.to_thread(self.ds9.get_two_seeds)
