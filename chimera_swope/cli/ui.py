@@ -215,8 +215,13 @@ def setup() -> None:
         if proxies["focuser"]:
             state["current_focus"] = proxies["focuser"][0].get_position()
         if proxies["rotator"]:
-            state["current_rotator"] = proxies["rotator"][0].get_position()
-            state["current_pa"] = f"{state['current_rotator']:.3f}º"
+            pos = proxies["rotator"][0].get_position()
+            if pos is None:
+                state["current_rotator"] = 0.0
+                state["current_pa"] = "—"
+            else:
+                state["current_rotator"] = pos
+                state["current_pa"] = f"{pos:.3f}º"
 
     def operator_request(type, msg):
         print(f"xxx Operator request: {type} -- {msg}")
