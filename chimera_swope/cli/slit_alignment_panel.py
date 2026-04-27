@@ -239,32 +239,40 @@ def render(
         )
 
     async def _run() -> None:
-        if state["engine_task"] is not None and not state["engine_task"].done():
-            ui.notify("Alignment already running", type="info")
-            return
-        engine = _make_engine()
-        if engine is None:
-            return
-        target = _build_target()
-        if target is None:
-            return
-        _reset_step_labels()
-        log_view.push(f"--- starting alignment for slit {target.slit_name} ---")
-        try:
-            report = await engine.run(
-                target, use_slit_out_confirmation=state["use_slit_out"]
-            )
-            for s in report.steps:
-                _mark_step(s.step, s.ok, s.message)
-            if report.final_residual_arcsec is not None:
-                log_view.push(f'final residual: {report.final_residual_arcsec:.3f}"')
-        except AlignmentError as exc:
-            log_view.push(f"ALIGNMENT FAILED: {exc}")
-            ui.notify(f"Alignment failed: {exc}", type="negative")
-        except Exception as exc:
-            log.exception("unexpected error in alignment run")
-            log_view.push(f"UNEXPECTED ERROR: {exc}")
-            ui.notify(f"Error: {exc}", type="negative")
+        # Re-enter the panel's slot stack so ui.notify() and any other
+        # element creation called from this coroutine has a parent slot.
+        # Without this, NiceGUI raises "current slot cannot be determined"
+        # on every Run click because the task is detached from the request
+        # context that originally rendered the panel.
+        with container:
+            if state["engine_task"] is not None and not state["engine_task"].done():
+                ui.notify("Alignment already running", type="info")
+                return
+            engine = _make_engine()
+            if engine is None:
+                return
+            target = _build_target()
+            if target is None:
+                return
+            _reset_step_labels()
+            log_view.push(f"--- starting alignment for slit {target.slit_name} ---")
+            try:
+                report = await engine.run(
+                    target, use_slit_out_confirmation=state["use_slit_out"]
+                )
+                for s in report.steps:
+                    _mark_step(s.step, s.ok, s.message)
+                if report.final_residual_arcsec is not None:
+                    log_view.push(
+                        f'final residual: {report.final_residual_arcsec:.3f}"'
+                    )
+            except AlignmentError as exc:
+                log_view.push(f"ALIGNMENT FAILED: {exc}")
+                ui.notify(f"Alignment failed: {exc}", type="negative")
+            except Exception as exc:
+                log.exception("unexpected error in alignment run")
+                log_view.push(f"UNEXPECTED ERROR: {exc}")
+                ui.notify(f"Error: {exc}", type="negative")
 
     def _kick_off_run() -> None:
         state["engine_task"] = asyncio.create_task(_run())
