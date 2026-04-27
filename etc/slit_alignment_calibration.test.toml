@@ -17,6 +17,9 @@ dy_north_sign = +1
 
 [step6]
 use_slit_out_confirmation = true
+# Filter name to insert during the slit-out confirmation step. Must match
+# one of the filters declared on the slit wheel.
+slit_out_filter_name = "fullfield"
 
 [slits.slit2]
 theta_slit_deg = 0.0

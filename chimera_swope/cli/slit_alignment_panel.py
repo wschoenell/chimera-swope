@@ -240,6 +240,7 @@ def render(
             on_log=lambda msg: log_view.push(msg),
             on_step=_on_step,
             exptime_sec=float(state["exptime_sec"]),
+            slit_out_filter_name=cal.step6.slit_out_filter_name,
         )
 
     def _build_target() -> AlignmentTarget | None:

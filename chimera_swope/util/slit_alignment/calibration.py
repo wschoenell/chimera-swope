@@ -33,6 +33,7 @@ class SignConventions:
 @dataclass(frozen=True)
 class Step6Config:
     use_slit_out_confirmation: bool
+    slit_out_filter_name: str = "Full Field"
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,7 @@ def load_calibration(path: str | os.PathLike) -> Calibration:
     s6_raw = raw["step6"]
     step6 = Step6Config(
         use_slit_out_confirmation=bool(s6_raw["use_slit_out_confirmation"]),
+        slit_out_filter_name=str(s6_raw.get("slit_out_filter_name", "Full Field")),
     )
 
     slits_raw = raw.get("slits", {})

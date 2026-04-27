@@ -23,6 +23,9 @@ dy_north_sign = +1   # PA=0, +Δy px ⇒ +Δδ
 # Step 3 and solve the full (Δx, Δy, Δθ) correction. If false, skip the extra exposure
 # and solve only (Δx, Δy) at Step 6, trusting the calibrated rotator (Δθ ≡ 0).
 use_slit_out_confirmation = true
+# Filter name to insert during the slit-out confirmation step. Must match
+# one of the filters declared on the slit wheel (Henrietta production: "Full Field").
+slit_out_filter_name = "Full Field"
 
 # Per-slit geometry: the slit centerline in detector coordinates is
 #   y_slit(x) = y0_pix + m_slope * (x - x_ref_pix)
