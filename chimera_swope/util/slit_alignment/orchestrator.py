@@ -126,9 +126,11 @@ class AlignmentEngine:
         ds9: _Ds9,
         calibration: Calibration,
         on_log: Callable[[str], None] | None = None,
+        on_step: Callable[["StepResult"], None] | None = None,
         dry_run: bool = False,
         slit_out_filter_name: str = "Full Field",
         exptime_sec: float = 5.0,
+        max_offset_arcsec: float = 600.0,
     ) -> None:
         self.telescope = telescope
         self.rotator = rotator
@@ -137,9 +139,16 @@ class AlignmentEngine:
         self.ds9 = ds9
         self.cal = calibration
         self.on_log = on_log or (lambda _msg: None)
+        self.on_step = on_step or (lambda _result: None)
         self.dry_run = dry_run
         self.slit_out_filter_name = slit_out_filter_name
         self.exptime_sec = exptime_sec
+        # Hard cap on any single commanded offset. Step 1 and step 3 don't
+        # use SANITY_MAX_DXDY_ARCSEC because that gate is for the small
+        # Step-6 correction; here we just guard against runaway centroids
+        # in unrealistic frames (e.g. FakeCamera) blowing the telescope
+        # out of legal range.
+        self.max_offset_arcsec = max_offset_arcsec
 
         self.report = RunReport()
         # Cached state across steps:
@@ -406,6 +415,14 @@ class AlignmentEngine:
             signs=self.cal.sign_conventions,
             plate_scale_arcsec_per_pix=self.cal.detector.plate_scale_arcsec_per_pix,
         )
+        magnitude = float(np.hypot(offs.dha_arcsec, offs.ddec_arcsec))
+        if magnitude > self.max_offset_arcsec:
+            raise AlignmentError(
+                f'refusing to command offset of {magnitude:.1f}" '
+                f'(>{self.max_offset_arcsec:.0f}" sanity cap); '
+                "centroid almost certainly latched onto noise — "
+                "verify DS9 seed and exposure quality before retrying."
+            )
         if self.dry_run:
             self.on_log(
                 f'[dry_run] set_offset(ha={offs.dha_arcsec:.3f}", '
@@ -522,3 +539,9 @@ class AlignmentEngine:
         result = StepResult(step=step, ok=ok, message=message, data=data)
         self.report.steps.append(result)
         self.on_log(f"[{step.name}] {'OK' if ok else 'FAIL'} — {message}")
+        try:
+            self.on_step(result)
+        except (
+            Exception
+        ):  # pragma: no cover — UI callback failures shouldn't kill the run
+            pass

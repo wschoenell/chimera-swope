@@ -225,6 +225,11 @@ def render(
         if missing:
             ui.notify(f"Missing proxies: {', '.join(missing)}", type="negative")
             return None
+
+        def _on_step(result):
+            with container:
+                _mark_step(result.step, result.ok, result.message)
+
         return AlignmentEngine(
             telescope=tel,
             rotator=rot,
@@ -233,6 +238,7 @@ def render(
             ds9=ds9,
             calibration=cal,
             on_log=lambda msg: log_view.push(msg),
+            on_step=_on_step,
             exptime_sec=float(state["exptime_sec"]),
         )
 
