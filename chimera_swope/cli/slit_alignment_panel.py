@@ -97,7 +97,7 @@ def render(
         "engine_task": None,  # asyncio.Task | None
     }
 
-    container = ui.column().classes("gap-3 w-full")
+    container = ui.column().classes("gap-3 w-full max-w-none")
     with container:
         ui.label("Henrietta Slit Alignment").classes("text-xl font-semibold")
 
@@ -154,10 +154,13 @@ def render(
             telem_slit = ui.label("Slit: --")
 
         # ---- Log panel ----------------------------------------------------
-        with ui.card().classes("w-full"), ui.column().classes("gap-1"):
+        with (
+            ui.card().classes("w-full max-w-none"),
+            ui.column().classes("gap-1 w-full"),
+        ):
             ui.label("Log").classes("text-md font-medium")
             log_view = ui.log(max_lines=1000).classes(
-                "h-[36rem] w-full font-mono text-xs"
+                "h-[36rem] w-full max-w-none font-mono text-xs"
             )
 
     # ---- Behaviour --------------------------------------------------------
