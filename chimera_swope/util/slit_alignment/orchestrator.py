@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 import numpy as np
 from astropy.io import fits
+from chimera.core.proxy import Proxy
 
 from chimera_swope.util.slit_alignment.calibration import Calibration
 from chimera_swope.util.slit_alignment.centroiding import (
@@ -37,6 +38,17 @@ SANITY_MAX_DXDY_ARCSEC = 5.0
 SANITY_MAX_DTHETA_DEG = 0.5
 EPS_COR_PIX = 5.0
 VERIFY_TOL_PIX = 1.0
+
+
+def _supports_set_offset(telescope: Any) -> bool:
+    # chimera Proxy objects expose every attribute as a ProxyMethod, so a plain
+    # hasattr() check always returns True even for instruments that don't
+    # implement set_offset (e.g. chimera-framework's FakeTelescope). Use the
+    # bus-aware features() probe for proxies and fall back to hasattr for plain
+    # in-memory test fakes.
+    if isinstance(telescope, Proxy):
+        return bool(telescope.features("SwopeTelescope"))
+    return hasattr(telescope, "set_offset")
 
 
 class AlignmentError(Exception):
@@ -400,7 +412,7 @@ class AlignmentEngine:
                 f'dec={offs.ddec_arcsec:.3f}")'
             )
             return
-        if hasattr(self.telescope, "set_offset"):
+        if _supports_set_offset(self.telescope):
             await asyncio.to_thread(
                 self.telescope.set_offset, offs.dha_arcsec, offs.ddec_arcsec
             )
