@@ -504,7 +504,7 @@ def setup() -> None:
                 ui.label("TODO:  henrietta controls here")
 
             with ui.tab_panel("Slit Alignment"):
-                slit_alignment_panel.render(proxies=proxies)
+                slit_alignment_panel.render(proxies=proxies, bus=bus)
 
             with ui.tab_panel("Scheduler"):
                 with ui.grid(columns=2):

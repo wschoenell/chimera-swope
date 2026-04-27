@@ -42,22 +42,45 @@ def _try_load(path: str) -> tuple[Calibration | None, str | None]:
         return None, f"failed to load calibration: {exc}"
 
 
+DS9_PROXY_PATH = "127.0.0.1:6379/Ds9AutoDisplay/display"
+
+
 def render(
     *,
     proxies: dict[str, list[Any]],
+    bus: Any | None = None,
     initial_calibration_path: str | None = None,
     pick_proxy: Callable[[dict[str, list[Any]], str], Any | None] | None = None,
 ) -> None:
     """Render the Slit Alignment panel into the current NiceGUI container.
 
     ``proxies`` is the same dict used by ``cli/ui.py`` (instrument-class →
-    list of proxies). ``pick_proxy`` is optional for tests; if None, picks
-    the first proxy in each category.
+    list of proxies). ``bus`` is optional; when provided, the panel
+    lazy-connects to ``Ds9AutoDisplay`` since cli/ui.py's controller-
+    discovery loop is currently disabled. ``pick_proxy`` is optional for
+    tests; if None, picks the first proxy in each category.
     """
     if pick_proxy is None:
 
         def pick_proxy(p, key):
             return p[key][0] if p.get(key) else None
+
+    def _ensure_ds9() -> Any | None:
+        existing = pick_proxy(proxies, "display")
+        if existing is not None:
+            return existing
+        if bus is None:
+            return None
+        try:
+            from chimera.core.proxy import Proxy
+
+            proxy = Proxy(DS9_PROXY_PATH, bus)
+            proxy.ping()
+            proxies.setdefault("display", []).append(proxy)
+            return proxy
+        except Exception as exc:
+            log.warning("Could not lazy-connect to Ds9AutoDisplay: %s", exc)
+            return None
 
     state: dict[str, Any] = {
         "ra_a": "10.0",
@@ -187,7 +210,7 @@ def render(
         rot = pick_proxy(proxies, "rotator")
         cam = pick_proxy(proxies, "camera")
         slit = pick_proxy(proxies, "filterwheel") or pick_proxy(proxies, "slit_wheel")
-        ds9 = pick_proxy(proxies, "display")
+        ds9 = _ensure_ds9()
         missing = [
             name
             for name, p in (
