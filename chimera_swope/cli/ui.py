@@ -17,7 +17,7 @@ from nicegui.events import (
     ValueChangeEventArguments,
 )
 
-from chimera_swope.cli import ln2_panel
+from chimera_swope.cli import ln2_panel, slit_alignment_panel
 
 
 class ToggleButton(ui.button):
@@ -413,6 +413,7 @@ def setup() -> None:
             if proxies["rotator"]:
                 ui.tab("Rotator")
             ui.tab("Henrietta")
+            ui.tab("Slit Alignment")
             ui.tab("Scheduler")
             if proxies["dome"]:
                 ui.tab("Dome")
@@ -501,6 +502,9 @@ def setup() -> None:
 
             with ui.tab_panel("Henrietta"):
                 ui.label("TODO:  henrietta controls here")
+
+            with ui.tab_panel("Slit Alignment"):
+                slit_alignment_panel.render(proxies=proxies)
 
             with ui.tab_panel("Scheduler"):
                 with ui.grid(columns=2):
