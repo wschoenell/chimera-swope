@@ -245,9 +245,6 @@ def render(
         # on every Run click because the task is detached from the request
         # context that originally rendered the panel.
         with container:
-            if state["engine_task"] is not None and not state["engine_task"].done():
-                ui.notify("Alignment already running", type="info")
-                return
             engine = _make_engine()
             if engine is None:
                 return
@@ -275,6 +272,13 @@ def render(
                 ui.notify(f"Error: {exc}", type="negative")
 
     def _kick_off_run() -> None:
+        # Guard must fire BEFORE we replace state["engine_task"] — otherwise
+        # the check inside _run would see its own freshly-assigned task and
+        # always report "already running".
+        existing = state["engine_task"]
+        if existing is not None and not existing.done():
+            ui.notify("Alignment already running", type="info")
+            return
         state["engine_task"] = asyncio.create_task(_run())
 
     def _abort() -> None:
