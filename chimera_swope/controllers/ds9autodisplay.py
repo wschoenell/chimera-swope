@@ -105,6 +105,55 @@ class Ds9AutoDisplay(ChimeraObject):
         # 4 - calculate center offset
         pass
 
+    def get_two_seeds(self):
+        """Prompt the operator to click two points in DS9 (imexam); return
+        the (x, y) pixel coordinates as a list of two tuples."""
+        if not self.connect_ds9():
+            self.log.error("Cannot get seeds: not connected to DS9")
+            return []
+        pts = []
+        for _ in range(2):
+            coord = self.ds9_client.ecall_and_wait("c1", "ds9.get", "0", cmd="imexam")
+            pts.append(tuple(float(f) for f in coord["samp.result"]["value"].split()))
+        return pts
+
+    def draw_regions(self, specs):
+        """Draw a list of DS9 region specs. Each spec is a dict shaped like
+        ``{"shape": "point", "x": 1024, "y": 1018, "color": "green"}`` or
+        ``{"shape": "line", "x1": ..., "y1": ..., "x2": ..., "y2": ...}``.
+        Used by the slit-alignment panel to overlay CoR, slit trace, and
+        target points."""
+        if not self.connect_ds9():
+            return
+        for spec in specs:
+            self.ds9_client.ecall_and_wait(
+                "c1", "ds9.set", "10", cmd=self._region_command(spec)
+            )
+
+    def clear_overlays(self):
+        """Delete all DS9 regions in the current frame."""
+        if not self.connect_ds9():
+            return
+        self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="regions delete all")
+
+    @staticmethod
+    def _region_command(spec):
+        shape = spec["shape"]
+        color = spec.get("color", "green")
+        if shape == "point":
+            return f"region command {{point {spec['x']} {spec['y']} # color={color}}}"
+        if shape == "line":
+            return (
+                f"region command {{line {spec['x1']} {spec['y1']} "
+                f"{spec['x2']} {spec['y2']} # color={color}}}"
+            )
+        if shape == "circle":
+            return (
+                f"region command {{circle {spec['x']} {spec['y']} "
+                f"{spec.get('radius', 5)} # color={color}}}"
+            )
+        raise ValueError(f"unsupported region shape: {shape!r}")
+
     @event
     def update_pa(self, pa):
         pass
