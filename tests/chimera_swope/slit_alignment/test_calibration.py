@@ -25,13 +25,13 @@ def _write(tmp_path: Path, body: str) -> Path:
 def test_load_example_toml_round_trip():
     calib = load_calibration(EXAMPLE_TOML)
     assert isinstance(calib, Calibration)
-    assert calib.detector.plate_scale_arcsec_per_pix == pytest.approx(0.435)
+    assert calib.detector.plate_scale_arcsec_per_pix == pytest.approx(0.776)
     assert calib.detector.saturate_default == pytest.approx(60000.0)
-    assert calib.center_of_rotation.x_c == pytest.approx(1024.7)
-    assert calib.center_of_rotation.y_c == pytest.approx(1018.3)
+    assert calib.center_of_rotation.x_c == pytest.approx(1024.0)
+    assert calib.center_of_rotation.y_c == pytest.approx(1024.0)
     assert calib.sign_conventions.ra_to_ha_sign == -1
     assert calib.step6.use_slit_out_confirmation is True
-    assert {'2"', '10"', '15"+wings'} <= set(calib.slits)
+    assert {'2"', '10"', '15"+wings', '20"'} <= set(calib.slits)
 
 
 def test_slit_lookup_returns_slitgeom_and_evaluates_trace():

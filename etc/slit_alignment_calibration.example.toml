@@ -1,18 +1,30 @@
 # Slit-alignment calibration for the Henrietta two-star alignment workflow.
 # See docs/henrietta/plans/hsat-slit-alignment.md for the schema and the procedure
 # that derives each constant from sky data.
+#
+# Detector + slit geometry numbers track the canonical Henrietta_Manual_Alignment_Tool
+# (https://github.com/nickkonidaris/Henrietta_Manual_Alignment_Tool):
+#   - 2048 × 2048 detector, top-left origin (+X right, +Y down)
+#   - 0.776 ″/pix, slit center at (995, 1005), 20″ slit width => 25.77 px in Y
+#   - center of curvature (alternative target) at (995, 941)
+#
+# CoR placeholder, sign conventions, and per-slit half-widths still need to be
+# locked down on-sky per scripts/slit_alignment/CALIBRATION.md.
 
 [detector]
-plate_scale_arcsec_per_pix = 0.435
+plate_scale_arcsec_per_pix = 0.776
 saturate_default           = 60000.0   # used if SATURATE not in FITS header
 
 [center_of_rotation]
 # Pivot of the field rotator in detector pixels (1-indexed FITS).
-x_c = 1024.7
-y_c = 1018.3
+# Placeholder until calibrate_cor.py runs against four 0/90/180/270 frames.
+x_c = 1024.0
+y_c = 1024.0
 
 [sign_conventions]
 # All ±1; the on-sky bring-up procedure flips one until residuals shrink monotonically.
+# These defaults match the HMAT-parity basis verified in
+# tests/chimera_swope/slit_alignment/test_hmat_parity.py.
 rotator_sign  = +1   # rotator_deg increases  ⇒ field PA increases
 ra_to_ha_sign = -1   # ΔHA = sign · ΔRA at fixed LST
 dx_east_sign  = +1   # PA=0, +Δx px ⇒ +Δα·cosδ
@@ -30,24 +42,32 @@ slit_out_filter_name = "Full Field"
 # Per-slit geometry: the slit centerline in detector coordinates is
 #   y_slit(x) = y0_pix + m_slope * (x - x_ref_pix)
 # theta_slit_deg captures the slit-axis rotation relative to detector +x.
+# half_width_pix is the slit's transverse half-width: width_arcsec / (2 · 0.776).
 
 [slits."2\""]
-theta_slit_deg = 0.087
-y0_pix         = 1021.4
-m_slope        = 0.00012
-x_ref_pix      = 1024.0
-half_width_pix = 2.30
+theta_slit_deg = 0.0
+y0_pix         = 1005.0
+m_slope        = 0.0
+x_ref_pix      = 995.0
+half_width_pix = 1.29  # 2″ slit, 0.776 ″/pix
 
 [slits."10\""]
-theta_slit_deg = 0.091
-y0_pix         = 1019.8
-m_slope        = 0.00010
-x_ref_pix      = 1024.0
-half_width_pix = 11.50
+theta_slit_deg = 0.0
+y0_pix         = 1005.0
+m_slope        = 0.0
+x_ref_pix      = 995.0
+half_width_pix = 6.44  # 10″ slit, 0.776 ″/pix
 
 [slits."15\"+wings"]
-theta_slit_deg = 0.085
-y0_pix         = 1020.1
-m_slope        = 0.00011
-x_ref_pix      = 1024.0
-half_width_pix = 17.25
+theta_slit_deg = 0.0
+y0_pix         = 1005.0
+m_slope        = 0.0
+x_ref_pix      = 995.0
+half_width_pix = 9.66  # 15″ slit, 0.776 ″/pix
+
+[slits."20\""]
+theta_slit_deg = 0.0
+y0_pix         = 1005.0
+m_slope        = 0.0
+x_ref_pix      = 995.0
+half_width_pix = 12.89  # 20″ slit, 0.776 ″/pix — HMAT's primary slit
