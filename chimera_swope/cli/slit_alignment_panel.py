@@ -156,7 +156,9 @@ def render(
         # ---- Log panel ----------------------------------------------------
         with ui.card().classes("w-full"), ui.column().classes("gap-1"):
             ui.label("Log").classes("text-md font-medium")
-            log_view = ui.log(max_lines=200).classes("h-64 w-full font-mono text-xs")
+            log_view = ui.log(max_lines=1000).classes(
+                "h-[36rem] w-full font-mono text-xs"
+            )
 
     # ---- Behaviour --------------------------------------------------------
 
