@@ -8,6 +8,7 @@ from astropy.samp import SAMPHubError, SAMPIntegratedClient
 from astropy.stats import sigma_clipped_stats
 from chimera.core.chimeraobject import ChimeraObject
 from chimera.core.event import event
+from chimera.interfaces.camera import CameraStatus
 from photutils.detection import DAOStarFinder
 
 # todo: move to another class
@@ -20,6 +21,25 @@ class Ds9AutoDisplay(ChimeraObject):
     def __init__(self):
         ChimeraObject.__init__(self)
         self.ds9_client = SAMPIntegratedClient()
+
+    def __start__(self):
+        # Subscribe to the camera's readout_complete event so every new frame
+        # is pushed to DS9 automatically. image_url has the shape
+        # "file:///path/to.fits,http://host:port/uuid"; take the file:// half.
+        def ds9_clbk(image_url, status):
+            if status != CameraStatus.OK or not image_url:
+                return
+            if not self.connect_ds9():
+                return
+            url = image_url.split(",", 1)[0]
+            self.log.info(f"Sending {url} to DS9")
+            self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="frame clear")
+            self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd=f"url {url}")
+            self.ds9_client.ecall_and_wait("c1", "ds9.set", "10", cmd="zscale")
+
+        cam = self.get_proxy(self["camera"])
+        cam.ping()
+        cam.readout_complete += ds9_clbk
 
     def connect_ds9(self):
         # Try pinging DS9 first
