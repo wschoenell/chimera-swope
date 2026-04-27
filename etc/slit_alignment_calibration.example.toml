@@ -1,0 +1,50 @@
+# Slit-alignment calibration for the Henrietta two-star alignment workflow.
+# See docs/henrietta/plans/hsat-slit-alignment.md for the schema and the procedure
+# that derives each constant from sky data.
+
+[detector]
+plate_scale_arcsec_per_pix = 0.435
+saturate_default           = 60000.0   # used if SATURATE not in FITS header
+
+[center_of_rotation]
+# Pivot of the field rotator in detector pixels (1-indexed FITS).
+x_c = 1024.7
+y_c = 1018.3
+
+[sign_conventions]
+# All ±1; the on-sky bring-up procedure flips one until residuals shrink monotonically.
+rotator_sign  = +1   # rotator_deg increases  ⇒ field PA increases
+ra_to_ha_sign = -1   # ΔHA = sign · ΔRA at fixed LST
+dx_east_sign  = +1   # PA=0, +Δx px ⇒ +Δα·cosδ
+dy_north_sign = +1   # PA=0, +Δy px ⇒ +Δδ
+
+[step6]
+# Default Step-6 strategy. If true, take a slit-out confirmation exposure at the end of
+# Step 3 and solve the full (Δx, Δy, Δθ) correction. If false, skip the extra exposure
+# and solve only (Δx, Δy) at Step 6, trusting the calibrated rotator (Δθ ≡ 0).
+use_slit_out_confirmation = true
+
+# Per-slit geometry: the slit centerline in detector coordinates is
+#   y_slit(x) = y0_pix + m_slope * (x - x_ref_pix)
+# theta_slit_deg captures the slit-axis rotation relative to detector +x.
+
+[slits."2\""]
+theta_slit_deg = 0.087
+y0_pix         = 1021.4
+m_slope        = 0.00012
+x_ref_pix      = 1024.0
+half_width_pix = 2.30
+
+[slits."10\""]
+theta_slit_deg = 0.091
+y0_pix         = 1019.8
+m_slope        = 0.00010
+x_ref_pix      = 1024.0
+half_width_pix = 11.50
+
+[slits."15\"+wings"]
+theta_slit_deg = 0.085
+y0_pix         = 1020.1
+m_slope        = 0.00011
+x_ref_pix      = 1024.0
+half_width_pix = 17.25
