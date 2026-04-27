@@ -28,7 +28,8 @@ from chimera_swope.util.slit_alignment.centroiding import (
     centroid_star,
 )
 from chimera_swope.util.slit_alignment.geometry import (
-    position_angle_deg,
+    pa_from_pixel_offset,
+    rotate_about,
 )
 from chimera_swope.util.slit_alignment.offsets import detector_to_telescope_offset
 from chimera_swope.util.slit_alignment.small_motion import solve_correction
@@ -67,13 +68,11 @@ class Step(IntEnum):
 
 @dataclass(frozen=True)
 class AlignmentTarget:
-    name_a: str
-    ra_a_deg: float
-    dec_a_deg: float
-    name_b: str
-    ra_b_deg: float
-    dec_b_deg: float
     slit_name: str
+    seed_a_pix: tuple[
+        float, float
+    ]  # operator's DS9 click on A in the acquisition frame
+    seed_b_pix: tuple[float, float]  # operator's DS9 click on B in the same frame
     target_column_x: float | None = None  # X_T; None -> slit center column
 
 
@@ -153,7 +152,12 @@ class AlignmentEngine:
         self.report = RunReport()
         # Cached state across steps:
         self._pa_after_rotate: float | None = None
-        self._cached_seeds: list[tuple[float, float]] | None = None
+        # Predicted current detector pixel positions of A and B. Initialised
+        # from the target seeds at run() start; updated after each commanded
+        # offset/rotation so the next step has a "close enough" seed for
+        # centroid_2dg to converge from.
+        self._a_predicted: tuple[float, float] | None = None
+        self._b_predicted: tuple[float, float] | None = None
         self._slit_out_centroids: tuple[CentroidResult, CentroidResult] | None = None
 
     # ---- public entry point ------------------------------------------------
@@ -163,6 +167,12 @@ class AlignmentEngine:
     ) -> RunReport:
         if use_slit_out_confirmation is None:
             use_slit_out_confirmation = self.cal.step6.use_slit_out_confirmation
+
+        # Bootstrap the prediction cache from the operator's pre-collected seeds.
+        self._a_predicted = target.seed_a_pix
+        self._b_predicted = target.seed_b_pix
+        self._pa_after_rotate = None
+        self._slit_out_centroids = None
 
         await self._step_acquire_and_place_a_at_cor(target)
         await self._step_rotate_to_pa_ab(target)
@@ -177,8 +187,7 @@ class AlignmentEngine:
 
     async def _step_acquire_and_place_a_at_cor(self, target: AlignmentTarget) -> None:
         path = await self._expose("acquire_A")
-        seed_a = await self._first_seed(prompt="Click star A in DS9")
-        cent_a = self._centroid(path, seed_a)
+        cent_a = self._centroid(path, self._a_predicted)
         self._gate_centroid(cent_a, "A")
 
         cor = self.cal.center_of_rotation
@@ -186,7 +195,17 @@ class AlignmentEngine:
         dy = cor.y_c - cent_a.y
         residual_pix = float(np.hypot(dx, dy))
         if residual_pix > EPS_COR_PIX:
-            await self._send_offset_from_dxdy(dx, dy, target.dec_a_deg)
+            await self._send_offset_from_dxdy(dx, dy)
+            if not self.dry_run:
+                # After commanding the offset, both A and B translate by (dx, dy)
+                # in the detector frame (telescope moves the field). In dry_run
+                # the world doesn't move, so leave predictions where they are
+                # so subsequent centroids still find the actual stars.
+                self._a_predicted = (cor.x_c, cor.y_c)
+                self._apply_translation_to_b_prediction(dx, dy)
+        else:
+            # No offset commanded; snap A's prediction to where we measured it.
+            self._a_predicted = (cent_a.x, cent_a.y)
         self._record(
             Step.ACQUIRE_AND_PLACE_A_AT_COR,
             ok=True,
@@ -195,30 +214,42 @@ class AlignmentEngine:
         )
 
     async def _step_rotate_to_pa_ab(self, target: AlignmentTarget) -> None:
-        pa_ab = position_angle_deg(
-            target.ra_a_deg, target.dec_a_deg, target.ra_b_deg, target.dec_b_deg
-        )
+        # Compute on-sky PA(A→B) from the predicted pixel positions and the
+        # rotator's current sky orientation. This is invariant under step 1's
+        # translation, so the cached predictions are valid.
+        rot_now = float(await asyncio.to_thread(self.rotator.get_position))
+        sigma_rot = self.cal.sign_conventions.rotator_sign
+        phi_now = rot_now * sigma_rot
+        pa_ab = pa_from_pixel_offset(self._a_predicted, self._b_predicted, phi_now)
+
         slit = self.cal.slit(target.slit_name)
-        # Rotator command angle = on-sky PA(A→B) minus the slit's calibrated
-        # rotation offset, with the configured rotator sign convention.
-        commanded = self.cal.sign_conventions.rotator_sign * (
-            pa_ab - slit.theta_slit_deg
-        )
+        # Rotator command angle puts the slit (along detector +x with calibrated
+        # tilt θ_slit) parallel to the on-sky A→B vector. The +90° converts
+        # from "PA of detector +y" (the rotator's natural angle) to the angle
+        # that lays detector +x along PA(A→B) on sky.
+        commanded = sigma_rot * (pa_ab + 90.0 - slit.theta_slit_deg)
         await self._move_rotator(commanded)
-        self._pa_after_rotate = pa_ab
+        if not self.dry_run:
+            # New on-sky PA of detector +y, used as phi_deg for subsequent
+            # detector_to_telescope_offset calls.
+            self._pa_after_rotate = commanded * sigma_rot
+            # Field rotation in the detector frame: stars rotate by
+            # -(commanded - rot_now)·σ_rot about the CoR. Update predictions.
+            delta = (commanded - rot_now) * sigma_rot
+            self._apply_rotation_to_predictions(delta)
+
         self._record(
             Step.ROTATE_TO_PA_AB,
             ok=True,
             message=f"PA(A→B)={pa_ab:.3f}°; rotator commanded to {commanded:.3f}°",
-            data={"pa_ab": pa_ab, "rotator_commanded": commanded},
+            data={"pa_ab": pa_ab, "rotator_commanded": commanded, "phi_now": phi_now},
         )
 
     async def _step_translate_a_to_x_t(
         self, target: AlignmentTarget, use_slit_out_confirmation: bool
     ) -> None:
         path = await self._expose("translate_A")
-        seed_a = await self._first_seed(prompt="Click star A again")
-        cent_a = self._centroid(path, seed_a)
+        cent_a = self._centroid(path, self._a_predicted)
         self._gate_centroid(cent_a, "A")
 
         slit = self.cal.slit(target.slit_name)
@@ -230,19 +261,26 @@ class AlignmentEngine:
         target_y = slit.y_slit(x_t)
         dx = x_t - cent_a.x
         dy = target_y - cent_a.y
-        await self._send_offset_from_dxdy(dx, dy, target.dec_a_deg)
+        await self._send_offset_from_dxdy(dx, dy)
+        if not self.dry_run:
+            # Update predictions to post-offset positions.
+            self._a_predicted = (x_t, target_y)
+            self._apply_translation_to_b_prediction(dx, dy)
 
         self._slit_out_centroids = None
         if use_slit_out_confirmation:
             # Take a slit-out exposure and centroid both A and B; cache for Step 6.
+            # The predictions are good seeds for centroid_2dg.
             await self._set_slit(self.slit_out_filter_name)
             slit_out_path = await self._expose("slit_out_AB")
-            seeds = await self._two_seeds(prompt="Click A then B in DS9")
-            ca = self._centroid(slit_out_path, seeds[0])
-            cb = self._centroid(slit_out_path, seeds[1])
+            ca = self._centroid(slit_out_path, self._a_predicted)
+            cb = self._centroid(slit_out_path, self._b_predicted)
             self._gate_centroid(ca, "A (slit-out)")
             self._gate_centroid(cb, "B (slit-out)")
             self._slit_out_centroids = (ca, cb)
+            # Snap predictions to measured positions.
+            self._a_predicted = (ca.x, ca.y)
+            self._b_predicted = (cb.x, cb.y)
 
         self._record(
             Step.TRANSLATE_A_TO_X_T,
@@ -306,10 +344,12 @@ class AlignmentEngine:
                 tol_arcsec=SOLVER_TOL_ARCSEC,
             )
             self._gate_correction(corr)
-            await self._send_offset_from_dxdy(
-                corr.dx_pix, corr.dy_pix, target.dec_a_deg
-            )
+            await self._send_offset_from_dxdy(corr.dx_pix, corr.dy_pix)
             await self._move_rotator_by(corr.dtheta_deg)
+            if not self.dry_run:
+                # Update predictions: translation by (dx, dy) and rotation by dtheta.
+                self._apply_translation_to_predictions(corr.dx_pix, corr.dy_pix)
+                self._apply_rotation_to_predictions(corr.dtheta_deg)
             self._record(
                 Step.SOLVE_AND_OFFSET,
                 ok=True,
@@ -327,12 +367,14 @@ class AlignmentEngine:
         else:
             # Weakened: solve only (Δx, Δy) using A's slit-in centroid.
             slit_in_path = await self._expose("solve_dxdy_only")
-            seed_a = await self._first_seed(prompt="Click A through the slit")
-            ca = self._centroid(slit_in_path, seed_a)
+            ca = self._centroid(slit_in_path, self._a_predicted)
             self._gate_centroid(ca, "A")
             dx = x_t - ca.x
             dy = slit.y_slit(x_t) - ca.y
-            await self._send_offset_from_dxdy(dx, dy, target.dec_a_deg)
+            await self._send_offset_from_dxdy(dx, dy)
+            if not self.dry_run:
+                self._a_predicted = (x_t, slit.y_slit(x_t))
+                self._apply_translation_to_b_prediction(dx, dy)
             self._record(
                 Step.SOLVE_AND_OFFSET,
                 ok=True,
@@ -342,8 +384,7 @@ class AlignmentEngine:
 
     async def _step_verify(self, target: AlignmentTarget) -> None:
         path = await self._expose("verify")
-        seed_a = await self._first_seed(prompt="Click A for verification")
-        cent_a = self._centroid(path, seed_a)
+        cent_a = self._centroid(path, self._a_predicted)
         self._gate_centroid(cent_a, "A")
 
         slit = self.cal.slit(target.slit_name)
@@ -381,7 +422,15 @@ class AlignmentEngine:
             saturate = float(
                 hdul[0].header.get("SATURATE", self.cal.detector.saturate_default)
             )
-        return centroid_star(data, seed_xy, saturate=saturate)
+        cc = self.cal.centroiding
+        return centroid_star(
+            data,
+            seed_xy,
+            saturate=saturate,
+            stamp_box_pix=cc.stamp_box_pix,
+            saturation_fraction=cc.saturation_fraction,
+            linear_sigma_max_pix=cc.linear_sigma_max_pix,
+        )
 
     def _gate_centroid(self, cent: CentroidResult, label: str) -> None:
         if cent.qa != CentroidQA.OK:
@@ -401,12 +450,18 @@ class AlignmentEngine:
                 f"{SANITY_MAX_DTHETA_DEG}°"
             )
 
-    async def _send_offset_from_dxdy(
-        self, dx_pix: float, dy_pix: float, dec_deg: float
-    ) -> None:
-        # Use the on-sky PA after rotation; if step 1 hasn't rotated yet, treat
-        # as PA=0 (the assumed initial detector orientation).
-        phi_deg = self._pa_after_rotate if self._pa_after_rotate is not None else 0.0
+    async def _send_offset_from_dxdy(self, dx_pix: float, dy_pix: float) -> None:
+        # Use the on-sky PA after rotation; if step 1 hasn't rotated yet, derive
+        # phi from the rotator's current angle.
+        if self._pa_after_rotate is not None:
+            phi_deg = self._pa_after_rotate
+        else:
+            rot = float(await asyncio.to_thread(self.rotator.get_position))
+            phi_deg = rot * self.cal.sign_conventions.rotator_sign
+        # Pull the field's pointing dec for the cos(δ) factor. Per HSAT §11
+        # the half-FoV uncertainty is ≤0.21% on cos(δ) at every Henrietta dec,
+        # so we don't bother with per-star fine corrections.
+        dec_deg = await self._pointing_dec_deg()
         offs = detector_to_telescope_offset(
             dx_pix=dx_pix,
             dy_pix=dy_pix,
@@ -498,19 +553,36 @@ class AlignmentEngine:
         # the FileNotFoundError).
         return candidates[0] if candidates else raw
 
-    async def _first_seed(self, *, prompt: str) -> tuple[float, float]:
-        seeds = await asyncio.to_thread(self.ds9.get_two_seeds)
-        if not seeds:
-            raise AlignmentError(f"DS9 returned no seeds ({prompt})")
-        return tuple(seeds[0])
+    async def _pointing_dec_deg(self) -> float:
+        """Field pointing declination in degrees, used for the cos(δ) factor."""
+        ra_dec = await asyncio.to_thread(self.telescope.get_position_ra_dec)
+        # SwopeTelescope returns (ra_hours, dec_deg). chimera FakeTelescope may
+        # return Position/Coord objects; coerce to float degrees.
+        dec = ra_dec[1]
+        if hasattr(dec, "to_d"):
+            dec = float(dec.to_d())
+        else:
+            dec = float(dec)
+        return dec
 
-    async def _two_seeds(
-        self, *, prompt: str
-    ) -> tuple[tuple[float, float], tuple[float, float]]:
-        seeds = await asyncio.to_thread(self.ds9.get_two_seeds)
-        if len(seeds) < 2:
-            raise AlignmentError(f"DS9 returned fewer than two seeds ({prompt})")
-        return tuple(seeds[0]), tuple(seeds[1])
+    def _apply_translation_to_predictions(self, dx: float, dy: float) -> None:
+        if self._a_predicted is not None:
+            self._a_predicted = (self._a_predicted[0] + dx, self._a_predicted[1] + dy)
+        if self._b_predicted is not None:
+            self._b_predicted = (self._b_predicted[0] + dx, self._b_predicted[1] + dy)
+
+    def _apply_translation_to_b_prediction(self, dx: float, dy: float) -> None:
+        if self._b_predicted is not None:
+            self._b_predicted = (self._b_predicted[0] + dx, self._b_predicted[1] + dy)
+
+    def _apply_rotation_to_predictions(self, delta_deg: float) -> None:
+        # When the rotator advances by `delta_deg` (in sky-PA terms), the field
+        # on the detector rotates by `-delta_deg` about the CoR.
+        cor_xy = (self.cal.center_of_rotation.x_c, self.cal.center_of_rotation.y_c)
+        if self._a_predicted is not None:
+            self._a_predicted = rotate_about(self._a_predicted, cor_xy, -delta_deg)
+        if self._b_predicted is not None:
+            self._b_predicted = rotate_about(self._b_predicted, cor_xy, -delta_deg)
 
     async def _draw_overlays(self, slit, target: AlignmentTarget) -> None:
         cor = self.cal.center_of_rotation

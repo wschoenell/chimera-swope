@@ -37,6 +37,13 @@ class Step6Config:
 
 
 @dataclass(frozen=True)
+class CentroidingConfig:
+    linear_sigma_max_pix: float = 4.0
+    stamp_box_pix: int = 21
+    saturation_fraction: float = 0.95
+
+
+@dataclass(frozen=True)
 class SlitGeom:
     name: str
     theta_slit_deg: float
@@ -57,6 +64,7 @@ class Calibration:
     sign_conventions: SignConventions
     step6: Step6Config
     slits: Mapping[str, SlitGeom]
+    centroiding: CentroidingConfig = CentroidingConfig()
 
     def slit(self, name: str) -> SlitGeom:
         try:
@@ -116,10 +124,18 @@ def load_calibration(path: str | os.PathLike) -> Calibration:
         for name, s in slits_raw.items()
     }
 
+    cent_raw = raw.get("centroiding", {})
+    centroiding = CentroidingConfig(
+        linear_sigma_max_pix=float(cent_raw.get("linear_sigma_max_pix", 4.0)),
+        stamp_box_pix=int(cent_raw.get("stamp_box_pix", 21)),
+        saturation_fraction=float(cent_raw.get("saturation_fraction", 0.95)),
+    )
+
     return Calibration(
         detector=detector,
         center_of_rotation=cor,
         sign_conventions=signs,
         step6=step6,
         slits=MappingProxyType(slits),
+        centroiding=centroiding,
     )

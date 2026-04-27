@@ -21,6 +21,13 @@ use_slit_out_confirmation = true
 # one of the filters declared on the slit wheel.
 slit_out_filter_name = "fullfield"
 
+[centroiding]
+# Loose so FakeCamera's synthetic / starless frames don't trip the QA gate
+# during smoke tests. Production calibration should keep the default 4.0.
+linear_sigma_max_pix = 50.0
+saturation_fraction  = 0.95
+stamp_box_pix        = 21
+
 [slits.slit2]
 theta_slit_deg = 0.0
 y0_pix         = 1024.0
