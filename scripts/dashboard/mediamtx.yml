@@ -1,0 +1,43 @@
+# MediaMTX config for the Swope dome cameras.
+#
+# Re-publishes the two RTSP feeds from the dome NVR as low-latency HLS so that
+# the NiceGUI status page (dome_gui_nicegui.py) can embed them in a browser.
+#
+# Run alongside the status page:
+#   ./mediamtx mediamtx.yml
+#
+# HLS URLs the page consumes:
+#   http://localhost:8888/swope_visible/index.m3u8
+#   http://localhost:8888/swope_thermal/index.m3u8
+#
+# Get the binary from https://github.com/bluenviron/mediamtx/releases
+# (single static binary, no install).
+
+# Disable transports we don't need.
+rtsp: no
+rtmp: no
+srt: no
+webrtc: no
+
+# Low-latency HLS on :8888.
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAllowOrigin: '*'
+
+paths:
+  swope_visible:
+    source: rtsp://admin:CHANGEME@10.8.80.241:554/cam/realmonitor?channel=1&subtype=0
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 30s
+
+  swope_thermal:
+    source: rtsp://admin:CHANGEME@10.8.80.241:554/cam/realmonitor?channel=2&subtype=0
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 30s
