@@ -1,10 +1,14 @@
+import codecs
 import enum
 import json
 import logging
 import socket
+import threading
 import time
 
 log = logging.getLogger(__name__)
+
+_JSON_DECODER = json.JSONDecoder()
 
 
 class SwopeDomeShutter(enum.Enum):
@@ -36,6 +40,9 @@ class SwopeTCS:
     def __init__(self, host: str = "localhost") -> None:
         self._host = host
         self._connection: socket.socket | None = None
+        self._lock = threading.Lock()
+        self._recv_buffer = ""
+        self._utf8_decoder = codecs.getincrementaldecoder("utf-8")()
         self._connect()
         self._last_status_time = 0
         self._status = {}
@@ -43,6 +50,8 @@ class SwopeTCS:
     def _connect(self) -> None:
         self._connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._connection.connect((self._host, 50000))
+        self._recv_buffer = ""
+        self._utf8_decoder.reset()
 
     def _close(self) -> None:
         if self._connection is not None:
@@ -51,27 +60,51 @@ class SwopeTCS:
             except OSError:
                 pass
             self._connection = None
+        self._recv_buffer = ""
+        self._utf8_decoder.reset()
+
+    def _read_one_json(self) -> dict:
+        # TCP is a stream: one recv() may return a partial response, a complete
+        # response, or several responses concatenated. Buffer raw bytes and use
+        # raw_decode to consume exactly one JSON object per call, leaving any
+        # trailing bytes for the next read.
+        while True:
+            stripped = self._recv_buffer.lstrip()
+            if stripped:
+                try:
+                    obj, end = _JSON_DECODER.raw_decode(stripped)
+                except json.JSONDecodeError:
+                    pass  # incomplete object, need more data
+                else:
+                    self._recv_buffer = stripped[end:]
+                    return obj
+            chunk = self._connection.recv(64 * 1024)
+            if not chunk:
+                raise ConnectionResetError("TCS closed the connection")
+            self._recv_buffer += self._utf8_decoder.decode(chunk)
 
     def _send_recv(self, cmd) -> dict:
         self._connection.send(json.dumps(cmd).encode())
-        time.sleep(0.1)  # give the server some time to process
-        return json.loads(
-            self._connection.recv(64 * 1024)
-        )  # 64kB buffer (max size of a TCP packet)
+        return self._read_one_json()
 
     def send_command(self, cmd):
-        try:
-            ret = self._send_recv(cmd)
-        except (
-            BrokenPipeError,
-            ConnectionResetError,
-            ConnectionAbortedError,
-            OSError,
-        ) as e:
-            log.warning("TCS connection lost (%s); reconnecting and retrying once", e)
-            self._close()
-            self._connect()
-            ret = self._send_recv(cmd)
+        # Serialize send/recv pairs so concurrent callers (e.g. status poller
+        # vs. action thread) cannot interleave commands on the shared socket.
+        with self._lock:
+            try:
+                ret = self._send_recv(cmd)
+            except (
+                BrokenPipeError,
+                ConnectionResetError,
+                ConnectionAbortedError,
+                OSError,
+            ) as e:
+                log.warning(
+                    "TCS connection lost (%s); reconnecting and retrying once", e
+                )
+                self._close()
+                self._connect()
+                ret = self._send_recv(cmd)
         status = ret.pop("ok", True)
         if not status:
             raise Exception(f"Command failed: {cmd} -> {json.dumps(ret)}")
