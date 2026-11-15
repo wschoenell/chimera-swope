@@ -7,18 +7,24 @@ Run:
 Then open http://localhost:8080 in a browser.
 
 Camera streams require a MediaMTX (or compatible) sidecar that re-publishes
-the dome RTSP feeds as HLS. See scripts/mediamtx.yml and scripts/README.rst
-for setup. The page expects HLS at:
+the dome RTSP feeds as HLS. See mediamtx.yml and deploy.sh in this folder.
+The page expects HLS at:
     http://<page-host>:HLS_PORT/<path>/index.m3u8
-where <page-host> is whatever hostname the user typed in the browser.
+where <page-host> is whatever hostname the user typed in the browser, so
+HLS_PORT must be reachable from the browser too (not only port 8080). The NVR
+sends H.265, which desktop Chrome/Firefox on Linux cannot decode, so
+mediamtx.yml transcodes it to H.264 before it reaches the page.
+
+This file runs in NiceGUI "script mode": NiceGUI 3 re-executes the whole
+script for every page load, so everything below is per client.
 """
 
 import json
 import math
 import socket
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
-from nicegui import app, ui
+from nicegui import ui
 
 TCS_HOST = "10.8.80.53"
 # TCS_HOST = "localhost"
@@ -34,13 +40,75 @@ CAMERAS = [
     ("Swope Thermal", "swope_thermal"),
 ]
 
+HLS_JS_URL = "https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js"
+
+# Browser-side player. swopeCamStart() is idempotent: it is called again on
+# every websocket (re)connect, keeps a healthy player, and otherwise tears the
+# old one down before starting over. Fatal errors are shown on top of the
+# video and retried, except a codec the browser cannot decode (retrying would
+# not help).
+CAMERA_JS = """
+<script>
+window.swopeCams = window.swopeCams || {};
+function swopeCamStart(path, port) {
+  const v = document.getElementById('cam_' + path);
+  const msg = document.getElementById('cam_msg_' + path);
+  if (!v) return;
+  const prev = window.swopeCams[path];
+  if (prev && prev.video === v && !v.paused && v.readyState >= 3) return;
+  if (prev) {
+    clearTimeout(prev.retry);
+    if (prev.hls) prev.hls.destroy();
+  }
+  const state = window.swopeCams[path] = {video: v, hls: null, retry: null};
+  const src = 'http://' + window.location.hostname + ':' + port + '/' + path + '/index.m3u8';
+  const say = (text) => {
+    if (!msg) return;
+    msg.textContent = text;
+    msg.style.display = text ? 'flex' : 'none';
+  };
+  const restart = (why) => {
+    say(why + ' (retrying in 10 s)');
+    if (state.hls) { state.hls.destroy(); state.hls = null; }
+    state.retry = setTimeout(() => swopeCamStart(path, port), 10000);
+  };
+  v.onplaying = () => say('');
+  say('Connecting to ' + src);
+  if (window.Hls && Hls.isSupported()) {
+    const hls = state.hls = new Hls({lowLatencyMode: true, liveSyncDuration: 2});
+    hls.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal) return;
+      console.warn('HLS error on ' + path + ':', d);
+      const E = Hls.ErrorDetails;
+      if ([E.MANIFEST_INCOMPATIBLE_CODECS_ERROR, E.BUFFER_INCOMPATIBLE_CODECS_ERROR,
+           E.BUFFER_ADD_CODEC_ERROR].includes(d.details)) {
+        say('This browser cannot decode the stream codec (' + d.details + ')');
+        hls.destroy();
+        state.hls = null;
+        return;
+      }
+      restart('Stream error: ' + d.details);
+    });
+    hls.loadSource(src);
+    hls.attachMedia(v);
+  } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+    v.onerror = () => restart('Stream error');
+    v.src = src;
+  } else {
+    say(window.Hls ? 'This browser cannot play HLS'
+                   : 'Could not load hls.js from cdn.jsdelivr.net');
+  }
+}
+</script>
+"""
+
 
 def query_tcs(command: dict) -> dict:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(TCS_TIMEOUT)
     sock.connect((TCS_HOST, TCS_PORT))
     sock.sendall(json.dumps(command).encode())
-    response_bytes = sock.recv(1024)
+    response_bytes = sock.recv(2048)
     sock.close()
     return json.loads(response_bytes)
 
@@ -145,12 +213,12 @@ class DomeGUI:
                 self.platform_lbl = ui.label("Platform").classes("text-base")
                 self.lights_lbl = ui.label("Lights").classes("text-base")
 
-            # Upper-right: RA/DEC/HA/ST/Az/Alt/Daz/AM/Focus
+            # Upper-right: RA/Dec/HA/ST/Alt/Az/Daz/AM/Focus
             with ui.card().classes("flex-grow"):
                 with ui.grid(columns=4).classes("gap-2"):
                     ui.label("RA").classes("text-2xl")
                     self.ra_lbl = ui.label("--").classes("text-2xl text-green-600")
-                    ui.label("DEC").classes("text-2xl")
+                    ui.label("Dec.").classes("text-2xl")
                     self.dec_lbl = ui.label("--").classes("text-2xl text-green-600")
 
                     ui.label("HA").classes("text-2xl")
@@ -158,10 +226,10 @@ class DomeGUI:
                     ui.label("ST").classes("text-2xl")
                     self.st_lbl = ui.label("--").classes("text-2xl")
 
-                    ui.label("Azi.").classes("text-2xl")
-                    self.az_lbl = ui.label("--").classes("text-2xl")
                     ui.label("Alt").classes("text-2xl")
                     self.alt_lbl = ui.label("--").classes("text-2xl")
+                    ui.label("Azi.").classes("text-2xl")
+                    self.az_lbl = ui.label("--").classes("text-2xl")
 
                     ui.label("Daz").classes("text-2xl")
                     self.daz_lbl = ui.label("--").classes("text-2xl")
@@ -182,20 +250,26 @@ class DomeGUI:
                     self.target_dec_lbl = ui.label("--").classes("text-base")
 
         # Row 2: dome SVG + camera HLS players (via MediaMTX sidecar).
-        ui.add_head_html(
-            '<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>'
-        )
+        ui.add_head_html(f'<script src="{HLS_JS_URL}"></script>' + CAMERA_JS)
         with ui.row().classes("w-full no-wrap"):
             with ui.card().classes("w-64"):
-                self.dome_svg = ui.html(self._build_dome_svg())
+                self.dome_svg = ui.html(self._build_dome_svg(), sanitize=False)
             for label, path in CAMERAS:
                 with ui.card().classes("flex-grow"):
                     ui.label(label).classes("text-base font-bold")
                     ui.html(
+                        f'<div style="position: relative;">'
                         f'<video id="cam_{path}" controls autoplay muted playsinline '
                         f'style="width: 100%; max-height: 360px; background: black;"></video>'
+                        f'<div id="cam_msg_{path}" style="position: absolute; inset: 0; '
+                        f"display: none; align-items: center; justify-content: center; "
+                        f"padding: 1rem; text-align: center; color: #ccc; "
+                        f'pointer-events: none;"></div></div>',
+                        sanitize=False,
                     )
-        app.on_connect(self._init_cameras)
+        # Per-client hook. app.on_connect() here would add one more global
+        # handler on every page load (this script re-runs per client).
+        ui.context.client.on_connect(self._init_cameras)
 
     # ---- Updates ---------------------------------------------------------
 
@@ -213,7 +287,7 @@ class DomeGUI:
             shutter = "?"
             print("error fetching shutter")
 
-        now = datetime.now(UTC)
+        now = datetime.now(timezone.utc)  # noqa: UP017 - swope-dev runs Python 3.10, no datetime.UTC
         self.ut_lbl.set_text(now.strftime("%H:%M:%S"))
         self.date_lbl.set_text("Date: " + now.strftime("%Y-%m-%d"))
 
@@ -265,26 +339,10 @@ class DomeGUI:
 
         self.dome_svg.set_content(self._build_dome_svg())
 
-    async def _init_cameras(self):
-        # Run after each client connects so the <video> elements exist in the DOM.
+    def _init_cameras(self):
+        # Runs on each websocket (re)connect, once the <video> elements exist.
         for _, path in CAMERAS:
-            await ui.run_javascript(f"""
-                (function() {{
-                    const v = document.getElementById('cam_{path}');
-                    if (!v) return;
-                    const src = 'http://' + window.location.hostname + ':{HLS_PORT}/{path}/index.m3u8';
-                    if (window.Hls && Hls.isSupported()) {{
-                        const hls = new Hls({{ lowLatencyMode: true, liveSyncDuration: 2 }});
-                        hls.loadSource(src);
-                        hls.attachMedia(v);
-                        hls.on(Hls.Events.ERROR, (_, d) => {{
-                            if (d.fatal) console.warn('HLS error on {path}:', d);
-                        }});
-                    }} else if (v.canPlayType('application/vnd.apple.mpegurl')) {{
-                        v.src = src;
-                    }}
-                }})();
-            """)
+            ui.run_javascript(f"swopeCamStart('{path}', {HLS_PORT})")
 
 
 DomeGUI()

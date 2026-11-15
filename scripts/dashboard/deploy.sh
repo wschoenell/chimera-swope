@@ -38,9 +38,10 @@ set -euo pipefail
 INSTALL_DIR="${INSTALL_DIR:-/opt/swope-dashboard}"
 MEDIAMTX_VERSION="${MEDIAMTX_VERSION:-v1.9.0}"
 
-echo "--> Installing OS packages (python venv, curl)"
+echo "--> Installing OS packages (python venv, curl, ffmpeg)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq python3-venv python3-pip curl ca-certificates
+# ffmpeg: mediamtx.yml transcodes the NVR's H.265 to H.264 for browsers.
+sudo apt-get install -y -qq python3-venv python3-pip curl ca-certificates ffmpeg
 
 echo "--> Creating $INSTALL_DIR (owned by $USER)"
 sudo mkdir -p "$INSTALL_DIR"
@@ -103,6 +104,7 @@ Wants=network-online.target swope-mediamtx.service
 Type=simple
 User=$USER
 WorkingDirectory=$INSTALL_DIR
+Environment=PYTHONUNBUFFERED=1
 ExecStart=$INSTALL_DIR/venv/bin/python $INSTALL_DIR/dome_gui_nicegui.py
 Restart=on-failure
 RestartSec=5
@@ -117,8 +119,11 @@ sudo systemctl enable swope-mediamtx.service swope-dashboard.service >/dev/null
 sudo systemctl restart swope-mediamtx.service
 sudo systemctl restart swope-dashboard.service
 
-# If ufw is active, open the dashboard + HLS ports.
-if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
+# Open the dashboard + HLS ports. Add the rules even while ufw is inactive so
+# they are already there if ufw is enabled later. The browser fetches the
+# camera streams from :8888 directly, so the page loads without cameras if
+# only 8080 is open.
+if command -v ufw >/dev/null; then
     sudo ufw allow 8080/tcp comment "Swope dashboard"  >/dev/null
     sudo ufw allow 8888/tcp comment "MediaMTX HLS"     >/dev/null
 fi
